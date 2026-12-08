@@ -147,14 +147,14 @@ describe("previsão do mês", () => {
   const base = { mes: "2026-10", renda: 5000, gastosCertos: 1000, limite: 3000 };
 
   it("não prevê com poucos dias de dados ou sem gasto variável", () => {
-    expect(preverMes({ ...base, diaAtual: 2, gastosVariaveis: 300 })).toBeNull();
-    expect(preverMes({ ...base, diaAtual: 10, gastosVariaveis: 0 })).toBeNull();
-    expect(preverMes({ ...base, diaAtual: 10, gastosVariaveis: 300, renda: 0 })).toBeNull();
+    expect(preverMes({ ...base, diaAtual: 2, compras: 300, estimativaVariaveis: 0 })).toBeNull();
+    expect(preverMes({ ...base, diaAtual: 10, compras: 0, estimativaVariaveis: 0 })).toBeNull();
+    expect(preverMes({ ...base, diaAtual: 10, compras: 300, estimativaVariaveis: 0, renda: 0 })).toBeNull();
   });
 
   it("projeta o fechamento no ritmo atual (dentro do limite)", () => {
     // 600 em 10 dias = 60/dia; 31 dias = 1860; + 1000 certos = 2860
-    const p = preverMes({ ...base, diaAtual: 10, gastosVariaveis: 600 })!;
+    const p = preverMes({ ...base, diaAtual: 10, compras: 600, estimativaVariaveis: 0 })!;
 
     expect(p.projetado).toBe(2860);
     expect(p.passaDoLimite).toBe(false);
@@ -164,7 +164,7 @@ describe("previsão do mês", () => {
 
   it("avisa o dia em que o limite estoura e quanto dá para gastar por dia", () => {
     // 1000 em 10 dias = 100/dia; projetado = 1000 + 3100 = 4100 > 3000
-    const p = preverMes({ ...base, diaAtual: 10, gastosVariaveis: 1000 })!;
+    const p = preverMes({ ...base, diaAtual: 10, compras: 1000, estimativaVariaveis: 0 })!;
 
     expect(p.passaDoLimite).toBe(true);
     // limite 3000 - certos 1000 = 2000 de variável => no dia 20

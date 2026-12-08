@@ -1,3 +1,4 @@
+import { Prisma, type FinanceData } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getUserIdFromSession } from "@/lib/auth";
 import { erro, inteiroEntre, lerJson, naoAutorizado, valorNaoNegativo } from "@/lib/api";
@@ -5,11 +6,15 @@ import { arredondar, somar } from "@/lib/calculos";
 import { cartaoValido } from "@/lib/cartoes";
 import { categoriaValida } from "@/lib/categorias";
 import { MES_REGEX } from "@/lib/parcelas";
+import { versaoConfere, versaoDoMes } from "@/lib/payload-mes";
 import { MAX_NOME_PESSOA } from "@/lib/pessoas";
 import { verificarAlertaLimite } from "@/lib/servidor-mes";
 
 const MAX_GASTOS = 500;
 const MAX_RENDAS = 20;
+
+const MSG_CONCLUIDO = "Este mês está concluído. Reabra o mês para editar.";
+const MSG_CONFLITO = "Este mês foi alterado em outro aparelho. Recarregue para ver a versão mais nova.";
 
 interface RendaEntrada {
   nome: string;
@@ -66,9 +71,14 @@ export async function GET(req: Request) {
     include: { gastos: { orderBy: { id: "asc" } }, rendas: { orderBy: { id: "asc" } } },
   });
 
-  if (!finance) return Response.json({ finance: null, gastos: [], rendas: [] });
+  if (!finance) return Response.json({ finance: null, gastos: [], rendas: [], versao: null });
 
-  return Response.json({ finance, gastos: finance.gastos, rendas: finance.rendas });
+  return Response.json({
+    finance,
+    gastos: finance.gastos,
+    rendas: finance.rendas,
+    versao: versaoDoMes(finance.atualizadoEm),
+  });
 }
 
 export async function POST(req: Request) {
@@ -99,12 +109,8 @@ export async function POST(req: Request) {
     return erro("Gastos inválidos");
   }
 
-  const existente = await prisma.financeData.findUnique({
-    where: { userId_mesReferencia: { userId, mesReferencia: mes } },
-    select: { concluidoEm: true },
-  });
-
-  if (existente?.concluidoEm) return erro("Este mês está concluído. Reabra o mês para editar.", 409);
+  // Versão que a tela leu (veja versaoDoMes). Tela antiga, que não manda o campo, não é conferida.
+  const conferirVersao = "versao" in body;
 
   const fontes = (rendas as RendaEntrada[]).map((r) => ({
     nome: r.nome.trim(),
@@ -120,41 +126,82 @@ export async function POST(req: Request) {
     percentualInvestimento,
   };
 
-  const finance = await prisma.$transaction(async (tx) => {
-    const registro = await tx.financeData.upsert({
-      where: { userId_mesReferencia: { userId, mesReferencia: mes } },
-      update: dados,
-      create: { userId, mesReferencia: mes, ...dados },
+  let resultado: { finance: FinanceData } | { recusa: string };
+
+  try {
+    resultado = await prisma.$transaction(async (tx) => {
+      const existente = await tx.financeData.findUnique({
+        where: { userId_mesReferencia: { userId, mesReferencia: mes } },
+        select: { id: true, concluidoEm: true, atualizadoEm: true },
+      });
+
+      if (existente?.concluidoEm) return { recusa: MSG_CONCLUIDO };
+      if (conferirVersao && !versaoConfere(body.versao, existente?.atualizadoEm)) return { recusa: MSG_CONFLITO };
+
+      let registro: FinanceData;
+
+      if (!existente) {
+        // Se outro aparelho criar o mês ao mesmo tempo, o create falha (mês único) e vira conflito
+        registro = await tx.financeData.create({ data: { userId, mesReferencia: mes, ...dados } });
+      } else {
+        // Condicional: se o mês mudou ou foi concluído entre a leitura e aqui, não grava nada
+        const { count } = await tx.financeData.updateMany({
+          where: {
+            id: existente.id,
+            concluidoEm: null,
+            ...(conferirVersao ? { atualizadoEm: existente.atualizadoEm } : {}),
+          },
+          data: dados,
+        });
+
+        if (count === 0) return { recusa: MSG_CONFLITO };
+        registro = await tx.financeData.findUniqueOrThrow({ where: { id: existente.id } });
+      }
+
+      await tx.fonteRenda.deleteMany({ where: { financeId: registro.id } });
+
+      if (fontes.length > 0) {
+        await tx.fonteRenda.createMany({
+          data: fontes.map((f) => ({ ...f, financeId: registro.id })),
+        });
+      }
+
+      await tx.expense.deleteMany({ where: { financeId: registro.id } });
+
+      if (gastos.length > 0) {
+        await tx.expense.createMany({
+          data: (gastos as GastoEntrada[]).map((g) => ({
+            nome: g.nome.trim(),
+            valor: arredondar(g.valor),
+            cartao: g.cartao ?? null,
+            categoria: g.categoria ?? null,
+            pessoa: g.pessoa?.trim() || null,
+            dia: g.dia ?? null,
+            financeId: registro.id,
+          })),
+        });
+      }
+
+      return { finance: registro };
     });
-
-    await tx.fonteRenda.deleteMany({ where: { financeId: registro.id } });
-
-    if (fontes.length > 0) {
-      await tx.fonteRenda.createMany({
-        data: fontes.map((f) => ({ ...f, financeId: registro.id })),
-      });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      resultado = { recusa: MSG_CONFLITO };
+    } else {
+      throw e;
     }
+  }
 
-    await tx.expense.deleteMany({ where: { financeId: registro.id } });
+  if ("recusa" in resultado) {
+    return Response.json(
+      { error: resultado.recusa, conflito: resultado.recusa === MSG_CONFLITO },
+      { status: 409 }
+    );
+  }
 
-    if (gastos.length > 0) {
-      await tx.expense.createMany({
-        data: (gastos as GastoEntrada[]).map((g) => ({
-          nome: g.nome.trim(),
-          valor: arredondar(g.valor),
-          cartao: g.cartao ?? null,
-          categoria: g.categoria ?? null,
-          pessoa: g.pessoa?.trim() || null,
-          dia: g.dia ?? null,
-          financeId: registro.id,
-        })),
-      });
-    }
-
-    return registro;
-  });
+  const { finance } = resultado;
 
   await verificarAlertaLimite(userId, mes);
 
-  return Response.json({ success: true, finance });
+  return Response.json({ success: true, finance, versao: versaoDoMes(finance.atualizadoEm) });
 }

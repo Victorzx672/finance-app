@@ -4,7 +4,8 @@ import { erro, lerJson, naoAutorizado, textoValido, valorPositivo } from "@/lib/
 import { MES_REGEX, somarMes } from "@/lib/parcelas";
 import { prisma } from "@/lib/prisma";
 import { contaAtiva } from "@/lib/resumo-mes";
-import { verificarAlertaLimite } from "@/lib/servidor-mes";
+import { faixaDaMudancaDesteMes } from "@/lib/meses-travados";
+import { recusarSeAtingeConcluidos, verificarAlertaLimite } from "@/lib/servidor-mes";
 
 const MAX_RENDAS_FIXAS = 20;
 
@@ -44,6 +45,9 @@ export async function POST(req: Request) {
     return erro(`Limite de ${MAX_RENDAS_FIXAS} rendas fixas atingido.`);
   }
 
+  const travado = await recusarSeAtingeConcluidos(userId, faixaDaMudancaDesteMes(null, b.mes as string));
+  if (travado) return travado;
+
   const criada = await prisma.rendaFixa.create({
     data: {
       userId,
@@ -82,6 +86,9 @@ export async function PATCH(req: Request) {
 
   if (atual.nome === novo.nome && atual.valor === novo.valor) return Response.json({ success: true });
 
+  const travado = await recusarSeAtingeConcluidos(userId, faixaDaMudancaDesteMes(atual, mes));
+  if (travado) return travado;
+
   if (atual.mesInicio === mes) {
     await prisma.rendaFixa.update({ where: { id }, data: novo });
   } else {
@@ -109,6 +116,9 @@ export async function DELETE(req: Request) {
 
   const atual = await prisma.rendaFixa.findFirst({ where: { id, userId } });
   if (!atual) return Response.json({ success: true });
+
+  const travado = await recusarSeAtingeConcluidos(userId, faixaDaMudancaDesteMes(atual, mes));
+  if (travado) return travado;
 
   if (atual.mesInicio >= mes) await prisma.rendaFixa.delete({ where: { id } });
   else await prisma.rendaFixa.update({ where: { id }, data: { mesFim: somarMes(mes, -1) } });

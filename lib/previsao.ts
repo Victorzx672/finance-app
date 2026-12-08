@@ -12,8 +12,10 @@ export interface EntradaPrevisao {
   renda: number;
   /** o que já é certo no mês: contas fixas, outros gastos fixos e parcelas */
   gastosCertos: number;
-  /** o que varia com o ritmo: gastos variáveis + compras lançadas (cartão e avulsas) */
-  gastosVariaveis: number;
+  /** estimativa de gastos variáveis do mês inteiro, digitada pelo usuário */
+  estimativaVariaveis: number;
+  /** compras lançadas até agora (cartão e avulsas, sem parcelas): é delas que sai o ritmo diário */
+  compras: number;
   /** teto de gastos do mês (limite % da renda) */
   limite: number;
 }
@@ -31,28 +33,36 @@ export interface Previsao {
 }
 
 /**
- * Projeta o fechamento do mês: o que é certo continua igual e o que varia segue o ritmo
- * de gastos dos dias que já passaram. Devolve null quando ainda não dá para estimar.
+ * Projeta o fechamento do mês: o que é certo continua igual e o variável é o MAIOR entre a
+ * estimativa do mês e a projeção pelo ritmo das compras lançadas. Não se soma os dois porque
+ * costumam ser a mesma coisa (o usuário estima 1500 e vai lançando as compras que fazem parte
+ * disso); somar contaria em dobro. Devolve null quando ainda não dá para estimar.
  */
 export function preverMes(e: EntradaPrevisao): Previsao | null {
-  if (e.renda <= 0 || e.gastosVariaveis <= 0 || e.diaAtual < DIAS_MINIMOS_PREVISAO) return null;
+  if (e.renda <= 0 || e.diaAtual < DIAS_MINIMOS_PREVISAO) return null;
+  if (e.estimativaVariaveis <= 0 && e.compras <= 0) return null;
 
   const diasNoMes = ultimoDiaDoMes(e.mes);
   const dia = Math.min(e.diaAtual, diasNoMes);
-  const ritmo = e.gastosVariaveis / dia; // gasto variável por dia até agora
+  const ritmo = e.compras / dia; // compras por dia até agora
+  const variavel = Math.max(e.estimativaVariaveis, ritmo * diasNoMes);
 
-  const projetado = arredondar(e.gastosCertos + ritmo * diasNoMes);
+  const projetado = arredondar(e.gastosCertos + variavel);
   const passaDoLimite = projetado > e.limite;
+
+  // quanto ainda cabe de variável sem passar do limite (a estimativa precisa caber inteira)
+  const tetoVariavel = e.limite - e.gastosCertos;
+  const estimativaCabe = e.estimativaVariaveis <= tetoVariavel;
 
   let diaDoEstouro: number | null = null;
 
   if (passaDoLimite) {
-    const dias = (e.limite - e.gastosCertos) / ritmo;
-    diaDoEstouro = Math.min(diasNoMes, Math.max(dia, Math.ceil(dias)));
+    // Se a própria estimativa já não cabe, o mês está acima do limite desde já
+    diaDoEstouro = estimativaCabe ? Math.min(diasNoMes, Math.max(dia, Math.ceil(tetoVariavel / ritmo))) : dia;
   }
 
   const diasRestantes = diasNoMes - dia;
-  const folga = e.limite - e.gastosCertos - e.gastosVariaveis;
+  const folga = estimativaCabe ? tetoVariavel - e.compras : 0;
 
   return {
     projetado,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { montarPayloadMes, serializarMes, type DadosDoMes } from "@/lib/payload-mes";
+import { montarPayloadMes, serializarMes, versaoConfere, versaoDoMes, type DadosDoMes } from "@/lib/payload-mes";
 
 const base: DadosDoMes = {
   mes: "2026-10",
@@ -62,5 +62,33 @@ describe("serializarMes (detecção de alterações não salvas)", () => {
 
   it("mudar de mês também muda o texto", () => {
     expect(serializarMes({ ...base, mes: "2026-11" })).not.toBe(serializarMes(base));
+  });
+});
+
+describe("versão do mês (salvar em dois aparelhos)", () => {
+  const data = new Date("2026-12-07T15:30:00.123Z");
+
+  it("a versão é a data da última gravação em texto; mês inexistente não tem versão", () => {
+    expect(versaoDoMes(data)).toBe("2026-12-07T15:30:00.123Z");
+    expect(versaoDoMes(null)).toBeNull();
+    expect(versaoDoMes(undefined)).toBeNull();
+  });
+
+  it("confere quando a versão enviada é a mesma do banco", () => {
+    expect(versaoConfere("2026-12-07T15:30:00.123Z", data)).toBe(true);
+  });
+
+  it("primeiro salvamento: sem versão e sem registro no banco confere", () => {
+    expect(versaoConfere(null, null)).toBe(true);
+  });
+
+  it("não confere se o mês mudou ou passou a existir desde que a tela abriu", () => {
+    expect(versaoConfere("2026-12-07T15:29:59.000Z", data)).toBe(false);
+    expect(versaoConfere(null, data)).toBe(false);
+    expect(versaoConfere("2026-12-07T15:30:00.123Z", null)).toBe(false);
+  });
+
+  it("versão em formato estranho não confere", () => {
+    expect(versaoConfere(123, data)).toBe(false);
   });
 });

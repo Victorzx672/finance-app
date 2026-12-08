@@ -17,3 +17,14 @@ export const senhaValida = (senha: unknown): senha is string =>
 
 /** Resposta padrão para rotas que não podem revelar se uma conta existe. */
 export const respostaGenerica = () => Response.json({ success: true });
+
+/** Força da senha (0 a 4) para o medidor do cadastro. */
+export function forcaSenha(senha: string) {
+  if (senha.length < SENHA_MIN) return senha ? 1 : 0;
+
+  let pontos = 1;
+  if (senha.length >= 12) pontos++;
+  if (/[a-z]/.test(senha) && /[A-Z]/.test(senha)) pontos++;
+  if (/\d/.test(senha) && /[^A-Za-z0-9]/.test(senha)) pontos++;
+  return Math.min(4, pontos);
+}

@@ -5,7 +5,8 @@ import { erro, inteiroEntre, lerJson, naoAutorizado, textoValido, valorPositivo 
 import { MES_REGEX, somarMes } from "@/lib/parcelas";
 import { prisma } from "@/lib/prisma";
 import { contaAtiva } from "@/lib/resumo-mes";
-import { verificarAlertaLimite } from "@/lib/servidor-mes";
+import { faixaDaMudancaDesteMes } from "@/lib/meses-travados";
+import { recusarSeAtingeConcluidos, verificarAlertaLimite } from "@/lib/servidor-mes";
 
 const MAX_CONTAS = 100;
 
@@ -51,6 +52,9 @@ export async function POST(req: Request) {
   if ((await prisma.contaFixa.count({ where: { userId } })) >= MAX_CONTAS) {
     return erro(`Limite de ${MAX_CONTAS} contas fixas atingido.`);
   }
+
+  const travado = await recusarSeAtingeConcluidos(userId, faixaDaMudancaDesteMes(null, b.mes as string));
+  if (travado) return travado;
 
   const criada = await prisma.contaFixa.create({
     data: {
@@ -103,6 +107,9 @@ export async function PATCH(req: Request) {
 
   if (!mudou) return Response.json({ success: true });
 
+  const travado = await recusarSeAtingeConcluidos(userId, faixaDaMudancaDesteMes(atual, mes));
+  if (travado) return travado;
+
   if (atual.mesInicio === mes) {
     await prisma.contaFixa.update({ where: { id }, data: novo });
   } else {
@@ -139,6 +146,9 @@ export async function DELETE(req: Request) {
 
   const atual = await prisma.contaFixa.findFirst({ where: { id, userId } });
   if (!atual) return Response.json({ success: true });
+
+  const travado = await recusarSeAtingeConcluidos(userId, faixaDaMudancaDesteMes(atual, mes));
+  if (travado) return travado;
 
   await prisma.$transaction([
     prisma.pagamento.deleteMany({ where: { userId, chave: `conta:${id}`, mes: { gte: mes } } }),

@@ -11,7 +11,7 @@ import {
   montarMes,
   numeroDoMes,
 } from "@/lib/meses";
-import { emailValido, normalizarEmail, senhaValida, usuarioValido } from "@/lib/validacao";
+import { emailValido, forcaSenha, normalizarEmail, senhaValida, usuarioValido } from "@/lib/validacao";
 
 describe("usuário, e-mail e senha", () => {
   it("usuário não pode ter @ nem espaços e tem de 3 a 30 caracteres", () => {
@@ -73,5 +73,25 @@ describe("meses", () => {
     expect(faixaDeAnos(2026)).toEqual({ min: 2021, max: 2028 });
     expect(faixaDeAnos(2026, ["2025-04", "2026-01"])).toEqual({ min: 2021, max: 2028 });
     expect(faixaDeAnos(2026, ["2018-11"])).toEqual({ min: 2018, max: 2028 });
+  });
+});
+
+describe("forcaSenha (medidor do cadastro)", () => {
+  it("número e símbolo somam um ponto", () => {
+    // 8+ caracteres (1) + minúscula e maiúscula (1) + número e símbolo (1)
+    expect(forcaSenha("Abcxyz1!")).toBe(3);
+  });
+
+  it("a letra d não conta como número", () => {
+    expect(forcaSenha("Abcdefd!")).toBe(2);
+  });
+
+  it("senha vazia ou curta", () => {
+    expect(forcaSenha("")).toBe(0);
+    expect(forcaSenha("abc")).toBe(1);
+  });
+
+  it("longa, com maiúscula, número e símbolo é forte", () => {
+    expect(forcaSenha("Abcxyzwk12!x")).toBe(4);
   });
 });

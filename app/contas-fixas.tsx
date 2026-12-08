@@ -31,6 +31,7 @@ export function PainelContasFixas({
   onRemover,
   onPagar,
   embutido,
+  travado = false,
 }: {
   /** dentro de outro cartão (abas): sem moldura nem cabeçalho próprios */
   embutido?: boolean;
@@ -43,6 +44,8 @@ export function PainelContasFixas({
   onEditar: (conta: ContaFixaItem, novo: EdicaoConta) => Promise<string | null>;
   onRemover: (conta: ContaFixaItem) => void;
   onPagar: (chave: string, pago: boolean) => void;
+  /** mês concluído: dá para ver o que foi pago, mas não marcar nem desmarcar */
+  travado?: boolean;
 }) {
   const [nome, setNome] = useState("");
   const [valor, setValor] = useState(0);
@@ -259,9 +262,10 @@ export function PainelContasFixas({
                     type="checkbox"
                     className="conta-check"
                     checked={paga}
+                    disabled={travado}
                     onChange={(e) => onPagar(chave, e.target.checked)}
                     aria-label={`${c.nome} paga`}
-                    title={paga ? "Desmarcar como paga" : "Marcar como paga"}
+                    title={travado ? "Mês concluído: reabra o mês para alterar" : paga ? "Desmarcar como paga" : "Marcar como paga"}
                   />
 
                   <div className="conta-info">

@@ -1,7 +1,10 @@
+import { erro } from "@/lib/api";
 import { agruparPorCategoria, limiteDeGastos } from "@/lib/calculos";
 import { enviarAlertaLimite } from "@/lib/email-resumos";
 import { labelMes } from "@/lib/meses";
+import { mensagemMesesConcluidos, mesesConcluidosAfetados, type FaixaMeses } from "@/lib/meses-travados";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
 import { contasDoMes, parcelasDoMes, resumoDoMes, type MesSalvo } from "@/lib/resumo-mes";
 
 /**
@@ -43,6 +46,32 @@ export async function carregarResumoMes(userId: number, mes: string) {
   };
 }
 
+type CampoSemVersao = Pick<Prisma.FinanceDataUpdateManyMutationInput, "concluidoEm" | "investimentoGuardado" | "alertaEnviado">;
+
+/**
+ * Grava campos que não fazem parte do que a tela salva (concluído, guardado, alerta) sem
+ * mexer em atualizadoEm, que é a versão do mês (veja versaoDoMes); assim a próxima gravação
+ * da tela não dá conflito falso. A escrita é condicional à versão lida: se o mês foi salvo
+ * no meio do caminho, grava deixando a versão avançar (nunca volta a versão para trás,
+ * o que deixaria uma tela desatualizada sobrescrever o mês).
+ */
+export async function gravarSemMudarVersao(
+  db: Pick<Prisma.TransactionClient, "financeData">,
+  mes: { id: number; atualizadoEm: Date },
+  data: CampoSemVersao,
+  /** condição extra (ex.: só se o alerta ainda não foi marcado); devolve false se não gravou */
+  condicao: Prisma.FinanceDataWhereInput = {}
+): Promise<boolean> {
+  const primeira = await db.financeData.updateMany({
+    where: { ...condicao, id: mes.id, atualizadoEm: mes.atualizadoEm },
+    data: { ...data, atualizadoEm: mes.atualizadoEm },
+  });
+  if (primeira.count > 0) return true;
+
+  const segunda = await db.financeData.updateMany({ where: { ...condicao, id: mes.id }, data });
+  return segunda.count > 0;
+}
+
 /**
  * Manda o alerta de "passou do limite" uma vez por mês (se o usuário não desligou).
  * Se voltar a ficar dentro do limite, libera um novo alerta. Nunca lança erro.
@@ -62,18 +91,47 @@ export async function verificarAlertaLimite(userId: number, mes: string) {
     const excedido = resumo.statusLimite === "excedido";
 
     if (excedido && !finance.alertaEnviado && user.alertaEmail) {
-      await enviarAlertaLimite(user.email, user.usuario, {
-        mesLabel: labelMes(mes),
-        renda: resumo.renda,
-        totalGastos: resumo.totalGastos,
-        limite: limiteDeGastos(resumo.renda),
-      });
+      // Marca ANTES de enviar (só quem virar a marca envia): duas gravações juntas não mandam
+      // dois e-mails. Se o envio falhar, desmarca para tentar no próximo salvamento.
+      const marquei = await gravarSemMudarVersao(prisma, finance, { alertaEnviado: true }, { alertaEnviado: false });
+      if (!marquei) return;
 
-      await prisma.financeData.update({ where: { id: finance.id }, data: { alertaEnviado: true } });
+      try {
+        await enviarAlertaLimite(user.email, user.usuario, {
+          mesLabel: labelMes(mes),
+          renda: resumo.renda,
+          totalGastos: resumo.totalGastos,
+          limite: limiteDeGastos(resumo.renda),
+        });
+      } catch (e) {
+        const depois = await prisma.financeData.findUnique({ where: { id: finance.id }, select: { atualizadoEm: true } });
+        if (depois) await gravarSemMudarVersao(prisma, { id: finance.id, ...depois }, { alertaEnviado: false });
+        throw e;
+      }
     } else if (!excedido && finance.alertaEnviado) {
-      await prisma.financeData.update({ where: { id: finance.id }, data: { alertaEnviado: false } });
+      await gravarSemMudarVersao(prisma, finance, { alertaEnviado: false });
     }
   } catch (e) {
     console.error("ERRO NO ALERTA DE LIMITE:", e);
   }
+}
+
+/**
+ * Mês concluído é somente leitura também para o que vale em vários meses (contas e rendas
+ * fixas, parcelas, pagamentos, guardado do mês). Devolve a resposta 409 se a mudança atinge
+ * algum mês concluído, ou null se pode seguir.
+ */
+export async function recusarSeAtingeConcluidos(userId: number, faixa: FaixaMeses) {
+  const concluidos = await prisma.financeData.findMany({
+    where: {
+      userId,
+      concluidoEm: { not: null },
+      mesReferencia: faixa.fim === null ? { gte: faixa.inicio } : { gte: faixa.inicio, lte: faixa.fim },
+    },
+    select: { mesReferencia: true },
+  });
+
+  const afetados = mesesConcluidosAfetados(concluidos.map((c) => c.mesReferencia), faixa);
+
+  return afetados.length > 0 ? erro(mensagemMesesConcluidos(afetados), 409) : null;
 }

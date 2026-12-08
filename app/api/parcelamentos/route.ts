@@ -6,7 +6,8 @@ import { categoriaValida } from "@/lib/categorias";
 import { erro, lerJson, naoAutorizado, textoValido as nomeValido, valorPositivo as valorValido } from "@/lib/api";
 import { MAX_NOME_PESSOA } from "@/lib/pessoas";
 import { MAX_PARCELAS, MES_REGEX, numeroDaParcela, somarMes } from "@/lib/parcelas";
-import { verificarAlertaLimite } from "@/lib/servidor-mes";
+import { faixaDaCompraParcelada } from "@/lib/meses-travados";
+import { recusarSeAtingeConcluidos, verificarAlertaLimite } from "@/lib/servidor-mes";
 
 const pessoaValida = (v: unknown) => v == null || (typeof v === "string" && v.length <= MAX_NOME_PESSOA);
 
@@ -80,13 +81,22 @@ export async function POST(req: Request) {
   if (categoria != null && !categoriaValida(categoria)) return erro("Categoria inválida.");
   if (!pessoaValida(pessoa)) return erro("Pessoa inválida.");
 
+  const mesInicio = somarMes(mes, -((parcelaAtual as number) - 1));
+
+  // Cadastrar compra já em andamento (ex.: 4/10, comum na importação da fatura) só confere
+  // do mês em que é lançada em diante: as parcelas anteriores eram reais e aparecem nos meses
+  // passados. Corrigir ou remover (PATCH/DELETE) continua recusado se atingir mês concluído.
+  const faixa = faixaDaCompraParcelada({ mesInicio, totalParcelas: totalParcelas as number });
+  const travado = await recusarSeAtingeConcluidos(userId, { ...faixa, inicio: mes });
+  if (travado) return travado;
+
   const criado = await prisma.parcelamento.create({
     data: {
       userId,
       nome: nome.trim(),
       valorParcela: arredondar(valorParcela),
       totalParcelas: totalParcelas as number,
-      mesInicio: somarMes(mes, -((parcelaAtual as number) - 1)),
+      mesInicio,
       cartao: (cartao as string | null | undefined) ?? null,
       categoria: (categoria as string | null | undefined) ?? null,
       pessoa: (pessoa as string | null | undefined)?.trim() || null,
@@ -113,6 +123,16 @@ export async function PATCH(req: Request) {
   if (categoria != null && !categoriaValida(categoria)) return erro("Categoria inválida.");
   if (!pessoaValida(pessoa)) return erro("Pessoa inválida.");
 
+  const atual = await prisma.parcelamento.findFirst({ where: { id: id as number, userId } });
+  if (!atual) return erro("Compra não encontrada.", 404);
+
+  // Mudar o valor mexe nos totais de todas as parcelas: nenhuma pode cair em mês concluído.
+  // Nome, categoria e pessoa não mudam totais e podem ser corrigidos mesmo com meses concluídos.
+  if (arredondar(valorParcela) !== atual.valorParcela) {
+    const travado = await recusarSeAtingeConcluidos(userId, faixaDaCompraParcelada(atual));
+    if (travado) return travado;
+  }
+
   // updateMany com userId garante que só altera compras do próprio usuário
   const { count } = await prisma.parcelamento.updateMany({
     where: { id: id as number, userId },
@@ -134,6 +154,12 @@ export async function DELETE(req: Request) {
 
   const id = Number(new URL(req.url).searchParams.get("id"));
   if (!Number.isInteger(id) || id <= 0) return erro("id inválido");
+
+  const atual = await prisma.parcelamento.findFirst({ where: { id, userId } });
+  if (!atual) return Response.json({ success: true });
+
+  const travado = await recusarSeAtingeConcluidos(userId, faixaDaCompraParcelada(atual));
+  if (travado) return travado;
 
   // deleteMany com userId garante que só apaga compras do próprio usuário
   await prisma.parcelamento.deleteMany({ where: { id, userId } });

@@ -31,6 +31,8 @@ model User {
   pessoas       Json    @default("[]")
   /// Manda e-mail avisando das contas que vencem hoje ou amanhã.
   lembreteEmail Boolean @default(true)
+  /// Sobe a cada troca de senha; sessões (JWT) com versão antiga deixam de valer.
+  sessaoVersao  Int     @default(0)
 
   finances       FinanceData[]
   tokens         TokenEmail[]
@@ -58,6 +60,17 @@ model Parcelamento {
   user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+/// Falha de login, para limitar tentativas. chave: "usuario:<id>", "ident:<texto>" ou "ip:<ip>".
+/// Registros com mais de 30 minutos não servem mais e são apagados ao registrar novas falhas.
+model TentativaLogin {
+  id       Int      @id @default(autoincrement())
+  chave    String
+  criadoEm DateTime @default(now())
+
+  @@index([chave, criadoEm])
+  @@index([criadoEm])
 }
 
 model TokenEmail {
@@ -89,7 +102,7 @@ model FinanceData {
   concluidoEm            DateTime?
 
   userId Int
-  user   User @relation(fields: [userId], references: [id])
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   gastos Expense[]
   rendas FonteRenda[]

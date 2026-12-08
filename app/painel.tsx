@@ -21,6 +21,7 @@ import { FILTRO_VAZIO, type FiltroGastos } from "@/lib/filtro";
 import { gastosPorPessoa } from "@/lib/pessoas";
 import { anoDe, chaveMes, faixaDeAnos, labelCurto, labelMes } from "@/lib/meses";
 import { gerarDicas } from "@/lib/dicas";
+import { hojeEmBrasilia } from "@/lib/lembretes";
 import { passosParaGuardar } from "@/lib/investimentos";
 import {
   MESES_RESERVA_IDEAL,
@@ -95,9 +96,41 @@ import { PainelAno } from "./resumo-ano";
 import { SeletorMes } from "./seletor-mes";
 import { InputField, fmt, numero, type Gasto } from "./ui";
 
-const MES_ATUAL = chaveMes(new Date());
-const ANO_ATUAL = new Date().getFullYear();
 const CARTAO = "Nubank";
+
+/** De quanto em quanto tempo o app confere se o dia virou (o PWA pode ficar dias aberto). */
+const CONFERIR_DIA_MS = 60_000;
+
+/**
+ * "Hoje" no horário de Brasília (o mesmo do lembrete por e-mail), atualizado quando o app
+ * volta para a frente e a cada minuto. Só muda o estado quando o dia muda.
+ */
+function useHoje() {
+  const [hoje, setHoje] = useState(() => hojeEmBrasilia());
+
+  useEffect(() => {
+    const conferir = () => {
+      const agora = hojeEmBrasilia();
+      setHoje((atual) => (atual.getTime() === agora.getTime() ? atual : agora));
+    };
+
+    const aoVoltar = () => {
+      if (document.visibilityState === "visible") conferir();
+    };
+
+    const timer = window.setInterval(conferir, CONFERIR_DIA_MS);
+    document.addEventListener("visibilitychange", aoVoltar);
+    window.addEventListener("focus", conferir);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", aoVoltar);
+      window.removeEventListener("focus", conferir);
+    };
+  }, []);
+
+  return hoje;
+}
 
 /** Atalhos de porcentagem a investir. */
 const PERCENTUAIS_RAPIDOS = [10, 20, 30, 50];
@@ -157,6 +190,11 @@ function BotaoTopo({
 }
 
 export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string | null; onSair: () => void }) {
+  const hoje = useHoje();
+  const mesAtual = chaveMes(hoje);
+  const anoAtual = hoje.getFullYear();
+  const diaHoje = hoje.getDate();
+
   // Dados do mês
   const [rendas, setRendas] = useState<FonteRenda[]>([]); // rendas extras, só deste mês
   const [rendasFixas, setRendasFixas] = useState<RendaFixaItem[]>([]); // se repetem todo mês
@@ -167,7 +205,7 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
   const [parcelas, setParcelas] = useState<Gasto[]>([]);
   const [contas, setContas] = useState<ContaFixaItem[]>([]);
   const [pagos, setPagos] = useState<string[]>([]);
-  const [mesSelecionado, setMesSelecionado] = useState(MES_ATUAL);
+  const [mesSelecionado, setMesSelecionado] = useState(mesAtual);
   const [mesCarregado, setMesCarregado] = useState<string | null>(null);
   // Conteúdo do mês como estava no último salvamento (ou ao abrir). Diferente do
   // conteúdo atual = há alterações não salvas.
@@ -176,6 +214,13 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
   const [pendente, setPendente] = useState<{ rotulo: string; acao: () => void } | null>(null);
   // Data em que o mês aberto na tela foi concluído (null = aberto). Concluído fica travado até reabrir.
   const [concluidoEm, setConcluidoEm] = useState<string | null>(null);
+  // Versão do mês lida do servidor (veja versaoDoMes); vai junto ao salvar para não apagar
+  // o que outro aparelho salvou nesse meio tempo. null = o mês ainda não existe no servidor.
+  const [versao, setVersao] = useState<string | null>(null);
+  // Muda para forçar a releitura do mês (depois de um conflito com outro aparelho)
+  const [recarga, setRecarga] = useState(0);
+  // Último "mês de hoje" visto: quando o mês vira com o app aberto, a tela acompanha
+  const [mesHojeVisto, setMesHojeVisto] = useState(mesAtual);
 
   // Dados gerais
   const [historico, setHistorico] = useState<HistoricoMes[]>([]);
@@ -205,7 +250,7 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
 
   const { confirmar, dialogo } = useConfirmacao();
 
-  const ehMesAtual = mesSelecionado === MES_ATUAL;
+  const ehMesAtual = mesSelecionado === mesAtual;
 
   // ── Valores calculados ──────────────────────────────────────────────────────
 
@@ -238,10 +283,11 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
     ehMesAtual && statusLimite !== "excedido"
       ? preverMes({
           mes: mesSelecionado,
-          diaAtual: new Date().getDate(),
+          diaAtual: diaHoje,
           renda,
           gastosCertos: gastosFixos + totalContas + somar(parcelas),
-          gastosVariaveis: gastosVariaveis + somar(todosGastos.filter((g) => !g.parcela)),
+          estimativaVariaveis: gastosVariaveis,
+          compras: somar(gastos), // só as lançadas no mês; parcelas já estão nos certos
           limite: limiteGastos,
         })
       : null;
@@ -274,11 +320,11 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
 
   // Seletor de mês: quais meses já têm dados e até onde vai a escolha de ano
   const mesesComDados = new Set(historico.map((h) => h.mesReferencia));
-  const faixaAnos = faixaDeAnos(ANO_ATUAL, mesesComDados);
+  const faixaAnos = faixaDeAnos(anoAtual, mesesComDados);
 
   // Fechamento: meses concluídos e o mês em andamento (o de hoje, ou o seguinte se ele já foi concluído)
   const mesesConcluidos = new Set(historico.filter((h) => h.concluido).map((h) => h.mesReferencia));
-  const mesAndamento = mesEmAndamento(MES_ATUAL, mesesConcluidos);
+  const mesAndamento = mesEmAndamento(mesAtual, mesesConcluidos);
 
   // Só salva depois que os dados do mês selecionado foram lidos do servidor
   const carregado = mesCarregado === mesSelecionado;
@@ -294,12 +340,19 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
   });
   const alterado = carregado && salvoJson !== null && payloadJson !== salvoJson;
 
+  // O mês virou com o app aberto (PWA em segundo plano): quem estava no mês de hoje, sem nada
+  // por salvar, passa para o novo mês. Ajuste durante a renderização, sem efeito.
+  if (mesHojeVisto !== mesAtual) {
+    setMesHojeVisto(mesAtual);
+    if (mesSelecionado === mesHojeVisto && !alterado) setMesSelecionado(mesEmAndamento(mesAtual, mesesConcluidos));
+  }
+
   // Mês concluído: os campos ficam travados até reabrir
   const travado = carregado && concluidoEm !== null;
   const situacao = situacaoDoMes({
     mes: mesSelecionado,
-    hoje: MES_ATUAL,
-    diaHoje: new Date().getDate(),
+    hoje: mesAtual,
+    diaHoje,
     emAndamento: mesAndamento,
     concluido: carregado ? travado : mesesConcluidos.has(mesSelecionado),
   });
@@ -351,10 +404,10 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
   });
 
   // "Livre para gastar" dividido pelos dias que faltam (só no mês em andamento)
-  const diasRestantes = ehMesAtual ? ultimoDiaDoMes(mesSelecionado) - new Date().getDate() + 1 : 0;
+  const diasRestantes = ehMesAtual ? ultimoDiaDoMes(mesSelecionado) - diaHoje + 1 : 0;
   const livrePorDia = diasRestantes > 0 && livre > 0 ? livre / diasRestantes : 0;
 
-  const serieTotalGuardado = serieGuardado(saldos, MES_ATUAL);
+  const serieTotalGuardado = serieGuardado(saldos, mesAtual);
 
   // ── Carregamento ────────────────────────────────────────────────────────────
   // Os fetches são puros (ver dados.ts). O resultado só é aplicado depois do
@@ -380,8 +433,9 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
         setHistorico(h);
 
         // O mês de hoje já foi concluído: abre direto no seguinte (se o usuário ainda não trocou de mês)
-        const inicio = mesEmAndamento(MES_ATUAL, new Set(h.filter((x) => x.concluido).map((x) => x.mesReferencia)));
-        if (inicio !== MES_ATUAL && !navegou.current) setMesSelecionado(inicio);
+        const mesHoje = chaveMes(hojeEmBrasilia());
+        const inicio = mesEmAndamento(mesHoje, new Set(h.filter((x) => x.concluido).map((x) => x.mesReferencia)));
+        if (inicio !== mesHoje && !navegou.current) setMesSelecionado(inicio);
 
         setMetas(m);
         setGuardadoGeral(g.geral);
@@ -420,7 +474,7 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
     return () => {
       cancelado = true;
     };
-  }, [mesSelecionado]);
+  }, [mesSelecionado, recarga]);
 
   useEffect(() => {
     let cancelado = false;
@@ -442,6 +496,7 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
       setGastos(dados.gastos);
       setInvestGuardado(dados.finance?.investimentoGuardado ?? 0);
       setConcluidoEm(dados.finance?.concluidoEm ?? null);
+      setVersao(dados.versao);
 
       // O que veio do servidor é o ponto de partida: ainda não há nada a salvar
       setSalvoJson(
@@ -460,7 +515,7 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
     return () => {
       cancelado = true;
     };
-  }, [mesSelecionado]);
+  }, [mesSelecionado, recarga]);
 
   // Busca o mês anterior só quando o mês atual está vazio
   useEffect(() => {
@@ -510,17 +565,27 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
 
     setSalvando(true);
     const enviado = payloadJson;
+    let conflito: string | null = null;
 
     try {
       const res = await fetch("/api/finance", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: enviado,
+        // a versão lida vai junto: se outro aparelho salvou depois, o servidor recusa
+        body: JSON.stringify({ ...JSON.parse(enviado), versao }),
       });
 
       if (!res.ok) {
-        // 409: o mês foi concluído (em outra aba, por exemplo) e não aceita mais alterações
-        const motivo = res.status === 409 ? ((await res.json().catch(() => ({}))).error as string | undefined) : null;
+        const resposta = res.status === 409 ? await res.json().catch(() => ({})) : {};
+        const motivo = resposta.error as string | undefined;
+
+        if (res.status === 409 && resposta.conflito) {
+          // 409 de conflito: outro aparelho salvou este mês. Nada é descartado sem perguntar.
+          conflito = motivo ?? "Este mês foi alterado em outro aparelho. Recarregue para ver a versão mais nova.";
+          return false;
+        }
+
+        // 409 sem conflito: o mês foi concluído (em outra aba, por exemplo) e não aceita mais alterações
         if (res.status === 409) {
           setConcluidoEm(new Date().toISOString());
           await carregarHistorico();
@@ -528,6 +593,9 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
         mostrarAviso("error", motivo ?? "Não foi possível salvar. Suas alterações continuam aqui; tente de novo.");
         return false;
       }
+
+      const data = await res.json().catch(() => ({}));
+      if (typeof data.versao === "string") setVersao(data.versao);
 
       // Se o usuário continuou digitando durante o envio, o que sobrou ainda conta como alteração
       setSalvoJson(enviado);
@@ -539,7 +607,38 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
       return false;
     } finally {
       setSalvando(false);
+      if (conflito) await resolverConflito(conflito);
     }
+  };
+
+  /**
+   * Outro aparelho salvou este mês depois que a tela abriu. Oferece recarregar (o que traz a
+   * versão nova e descarta o que foi mudado aqui); se a pessoa não quiser, tudo continua na tela.
+   */
+  const resolverConflito = async (mensagem: string) => {
+    const mes = mesSelecionado;
+    const recarregar = await confirmar({
+      titulo: "Este mês mudou em outro aparelho",
+      texto: (
+        <>
+          {mensagem} Recarregar traz o que foi salvo no outro aparelho e{" "}
+          <b>descarta o que você mudou aqui e ainda não salvou</b>. Se preferir, cancele, anote suas alterações e
+          recarregue depois clicando em Salvar de novo.
+        </>
+      ),
+      botao: "Recarregar o mês",
+      perigo: true,
+    });
+
+    if (!recarregar) {
+      mostrarAviso("error", "Não salvo: o mês foi alterado em outro aparelho. Suas alterações continuam na tela.");
+      return;
+    }
+
+    if (mesNaTela.current !== mes) return;
+    setRecarga((n) => n + 1);
+    await carregarHistorico();
+    mostrarAviso("ok", `${labelMes(mes)} recarregado com a versão mais nova.`, 3000);
   };
 
   /** Volta o mês para como estava no último salvamento. */
@@ -773,6 +872,7 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
     const parceladas = itens.filter((i) => i.parcela);
     const aVista = itens.filter((i) => !i.parcela);
     let falhas = 0;
+    let motivo = ""; // última recusa do servidor (ex.: parcela que cai em mês concluído)
 
     for (const p of parceladas) {
       const falha = await chamar("/api/parcelamentos", "POST", {
@@ -786,7 +886,10 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
         pessoa,
       });
 
-      if (falha) falhas++;
+      if (falha) {
+        falhas++;
+        motivo = falha;
+      }
     }
 
     if (parceladas.length > 0) await Promise.all([carregarParcelas(mesSelecionado), carregarHistorico()]);
@@ -806,12 +909,14 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
       ]);
     }
 
-    if (falhas === parceladas.length && aVista.length === 0) return "Não foi possível cadastrar as compras parceladas.";
+    if (falhas === parceladas.length && aVista.length === 0) {
+      return `Não foi possível cadastrar as compras parceladas. ${motivo}`.trim();
+    }
 
     mostrarAviso(
       falhas > 0 ? "error" : "ok",
       falhas > 0
-        ? `${itens.length - falhas} compras importadas; ${falhas} parceladas não puderam ser cadastradas.`
+        ? `${itens.length - falhas} compras importadas; ${falhas} parceladas não puderam ser cadastradas. ${motivo}`.trim()
         : `${itens.length} compras importadas. Confira e clique em Salvar.`
     );
 
@@ -852,7 +957,11 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
     });
     if (!ok) return;
 
-    await chamar(`/api/parcelamentos?id=${parcelamentoId}`, "DELETE");
+    const falha = await chamar(`/api/parcelamentos?id=${parcelamentoId}`, "DELETE");
+    if (falha) {
+      mostrarAviso("error", falha);
+      return;
+    }
     await Promise.all([carregarParcelas(mesSelecionado), carregarHistorico()]);
   };
 
@@ -878,7 +987,11 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
     });
     if (!ok) return;
 
-    await chamar(`/api/contas-fixas?id=${conta.id}&mes=${mesSelecionado}`, "DELETE");
+    const falha = await chamar(`/api/contas-fixas?id=${conta.id}&mes=${mesSelecionado}`, "DELETE");
+    if (falha) {
+      mostrarAviso("error", falha);
+      return;
+    }
     await Promise.all([carregarContas(mesSelecionado), carregarHistorico()]);
   };
 
@@ -920,7 +1033,11 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
     });
     if (!ok) return;
 
-    await chamar(`/api/rendas-fixas?id=${renda.id}&mes=${mesSelecionado}`, "DELETE");
+    const falha = await chamar(`/api/rendas-fixas?id=${renda.id}&mes=${mesSelecionado}`, "DELETE");
+    if (falha) {
+      mostrarAviso("error", falha);
+      return;
+    }
     await atualizarRendas();
   };
 
@@ -1190,11 +1307,11 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
                 onEditar={editarMeta}
                 onRemover={removerMeta}
               />
-              <PainelEvolucaoGuardado saldos={saldos} mesAtual={MES_ATUAL} escuro={escuro} />
+              <PainelEvolucaoGuardado saldos={saldos} mesAtual={mesAtual} escuro={escuro} />
             </>
           )}
 
-          {aba === "ano" && <PainelAno historico={historico} anoAtual={ANO_ATUAL} />}
+          {aba === "ano" && <PainelAno historico={historico} anoAtual={anoAtual} />}
 
           {aba === "dicas" && (
             <PainelDicas mesLabel={labelMes(mesSelecionado)} dicas={dicas} totalGastos={totalGastos} passos={passos} />
@@ -1213,7 +1330,7 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
                 <SeletorMes
                   mes={mesSelecionado}
                   mesAtual={mesAndamento}
-                  rotuloAtual={mesAndamento === MES_ATUAL ? "Voltar para hoje" : `Ir para ${nomeDoMes(mesAndamento)}`}
+                  rotuloAtual={mesAndamento === mesAtual ? "Voltar para hoje" : `Ir para ${nomeDoMes(mesAndamento)}`}
                   mesesComDados={mesesComDados}
                   mesesConcluidos={mesesConcluidos}
                   anoMin={faixaAnos.min}
@@ -1298,6 +1415,7 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
                         investimento={investimento}
                         jaGuardado={investGuardado}
                         podeGuardar={carregado && !alterado && !travado && mesesComDados.has(mesSelecionado)}
+                        travado={travado}
                         onGuardar={guardarInvestimento}
                       />
                     ) : undefined
@@ -1485,6 +1603,7 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
                             onEditar={editarConta}
                             onRemover={removerConta}
                             onPagar={pagar}
+                            travado={travado}
                           />
                         </div>
                       ),

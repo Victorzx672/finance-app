@@ -1,23 +1,14 @@
 "use client";
 
 import { NOME_APP } from "@/lib/app";
+import { lerErroBloqueio } from "@/lib/tentativas-login";
+import { forcaSenha } from "@/lib/validacao";
 import { useState } from "react";
 import { signIn } from "next-auth/react";
 import { AuthLayout } from "./auth-layout";
 import { InputField, LogoIcon } from "./ui";
 
 type Tela = "login" | "cadastro" | "esqueci" | "verifique" | "enviado";
-
-/** Força da senha (0 a 4) para o medidor do cadastro. */
-function forcaSenha(senha: string) {
-  if (senha.length < 8) return senha ? 1 : 0;
-
-  let pontos = 1;
-  if (senha.length >= 12) pontos++;
-  if (/[a-z]/.test(senha) && /[A-Z]/.test(senha)) pontos++;
-  if (/d/.test(senha) && /[^A-Za-z0-9]/.test(senha)) pontos++;
-  return Math.min(4, pontos);
-}
 
 const ROTULO_FORCA = ["", "Fraca", "Razoável", "Boa", "Forte"];
 
@@ -80,7 +71,7 @@ export default function AuthScreen() {
         setPendente(identificador);
         irPara("verifique");
       } else {
-        setAviso({ tipo: "error", texto: "Usuário/e-mail ou senha incorretos." });
+        setAviso({ tipo: "error", texto: lerErroBloqueio(res.error) ?? "Usuário/e-mail ou senha incorretos." });
       }
     });
 

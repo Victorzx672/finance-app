@@ -50,3 +50,15 @@ export function montarPayloadMes(d: DadosDoMes) {
 }
 
 export const serializarMes = (d: DadosDoMes) => JSON.stringify(montarPayloadMes(d));
+
+// ─── Versão do mês ────────────────────────────────────────────────────────────
+// Com o app aberto em dois aparelhos, salvar num apagaria o que foi salvo no outro (o
+// salvamento substitui o mês inteiro). A tela guarda a versão que leu (a data da última
+// gravação do mês) e manda junto ao salvar; se o mês mudou desde então, o servidor recusa.
+
+/** Versão do mês: a data da última gravação em texto ISO, ou null se o mês ainda não existe. */
+export const versaoDoMes = (atualizadoEm: Date | null | undefined) => atualizadoEm?.toISOString() ?? null;
+
+/** A versão enviada pela tela é a mesma do banco? (null dos dois lados = primeiro salvamento) */
+export const versaoConfere = (enviada: unknown, atualizadoEm: Date | null | undefined) =>
+  (enviada === null || typeof enviada === "string") && enviada === versaoDoMes(atualizadoEm);

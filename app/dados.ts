@@ -32,6 +32,8 @@ export interface FinancaDoMes {
   } | null;
   gastos: Gasto[];
   rendas: FonteRenda[];
+  /** versão do mês no servidor (null = ainda não existe); vai junto ao salvar */
+  versao: string | null;
 }
 
 interface ParcelaApi {
@@ -49,7 +51,8 @@ interface ParcelaApi {
 /** Devolve null se a leitura falhar (para o salvamento não gravar zeros por cima). */
 export async function buscarFinanca(mes: string): Promise<FinancaDoMes | null> {
   try {
-    const res = await fetch(`/api/finance?mes=${mes}`);
+    // sem cache: depois de um conflito com outro aparelho, a releitura precisa vir do servidor
+    const res = await fetch(`/api/finance?mes=${mes}`, { cache: "no-store" });
     if (!res.ok) return null;
 
     const data = await res.json();
@@ -58,6 +61,7 @@ export async function buscarFinanca(mes: string): Promise<FinancaDoMes | null> {
       finance: data.finance ?? null,
       gastos: data.gastos ?? [],
       rendas: (data.rendas ?? []).map((r: FonteRenda) => ({ id: r.id, nome: r.nome, valor: r.valor })),
+      versao: typeof data.versao === "string" ? data.versao : null,
     };
   } catch {
     return null;

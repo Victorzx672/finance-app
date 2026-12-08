@@ -4,6 +4,7 @@ import { cartaoValido } from "@/lib/cartoes";
 import { MES_REGEX } from "@/lib/parcelas";
 import { prisma } from "@/lib/prisma";
 import { contaAtiva } from "@/lib/resumo-mes";
+import { recusarSeAtingeConcluidos } from "@/lib/servidor-mes";
 
 /** Marca ou desmarca "pago" para uma conta fixa ou para a fatura do cartão em um mês. */
 export async function PUT(req: Request) {
@@ -29,6 +30,9 @@ export async function PUT(req: Request) {
   } else {
     return erro("chave inválida");
   }
+
+  const travado = await recusarSeAtingeConcluidos(userId, { inicio: mes, fim: mes });
+  if (travado) return travado;
 
   if (pago) {
     await prisma.pagamento.upsert({

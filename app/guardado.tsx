@@ -148,12 +148,15 @@ export function AcaoGuardar({
   investimento,
   jaGuardado,
   podeGuardar,
+  travado = false,
   onGuardar,
 }: {
   investimento: number;
   jaGuardado: number;
   /** o mês precisa estar salvo (e sem alterações) para o valor bater com o do servidor */
   podeGuardar: boolean;
+  /** mês concluído: o que foi guardado não pode ser desfeito (o servidor também recusa) */
+  travado?: boolean;
   /** devolve true se deu certo */
   onGuardar: (valor: number) => Promise<boolean>;
 }) {
@@ -174,9 +177,11 @@ export function AcaoGuardar({
     return (
       <span className="acao-guardada">
         ✓ {fmt(jaGuardado)} já no total guardado
-        <button className="link-btn" disabled={enviando} onClick={() => enviar(0)}>
-          Desfazer
-        </button>
+        {!travado && (
+          <button className="link-btn" disabled={enviando} onClick={() => enviar(0)}>
+            Desfazer
+          </button>
+        )}
       </span>
     );
   }
@@ -187,12 +192,14 @@ export function AcaoGuardar({
         ref={botao}
         className="btn btn-outline btn-sm"
         disabled={!podeGuardar || enviando}
-        title={podeGuardar ? undefined : "Salve o mês para guardar o que sobrou"}
+        title={
+          podeGuardar ? undefined : travado ? "Mês concluído: reabra o mês para alterar" : "Salve o mês para guardar o que sobrou"
+        }
         onClick={() => enviar(investimento)}
       >
         {diferenca > 0 ? `Guardei ${fmt(diferenca)}` : `Ajustar guardado (${fmt(diferenca)})`}
       </button>
-      {!podeGuardar && <span className="field-hint">Salve o mês antes.</span>}
+      {!podeGuardar && <span className="field-hint">{travado ? "Mês concluído." : "Salve o mês antes."}</span>}
     </>
   );
 }

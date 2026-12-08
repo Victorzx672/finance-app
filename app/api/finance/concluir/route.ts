@@ -6,6 +6,7 @@ import { chaveMes } from "@/lib/meses";
 import { MES_REGEX, somarMes } from "@/lib/parcelas";
 import { prisma } from "@/lib/prisma";
 import { contasDoMes } from "@/lib/resumo-mes";
+import { gravarSemMudarVersao } from "@/lib/servidor-mes";
 
 /**
  * Conclui o mês: ele para de aceitar alterações (até ser reaberto) e o mês seguinte, se
@@ -24,17 +25,22 @@ export async function POST(req: Request) {
   const rendasFixas = await prisma.rendaFixa.findMany({ where: { userId } });
 
   const resultado = await prisma.$transaction(async (tx) => {
-    // Mês que nunca foi salvo (só contas fixas e parcelas, por exemplo) também pode ser concluído
-    const atual = await tx.financeData.upsert({
+    // Mês que nunca foi salvo (só contas fixas e parcelas, por exemplo) também pode ser concluído.
+    // Concluir não mexe em atualizadoEm (a versão do mês, veja versaoDoMes): assim a tela que
+    // reabrir o mês continua podendo salvar sem conflito falso.
+    // skipDuplicates (ON CONFLICT DO NOTHING): dois cliques em Concluir ao mesmo tempo não dão erro
+    await tx.financeData.createMany({ data: [{ userId, mesReferencia: mes }], skipDuplicates: true });
+
+    const atual = await tx.financeData.findUniqueOrThrow({
       where: { userId_mesReferencia: { userId, mesReferencia: mes } },
-      update: {},
-      create: { userId, mesReferencia: mes },
       include: { rendas: { orderBy: { id: "asc" } } },
     });
 
-    const concluidoEm =
-      atual.concluidoEm ??
-      (await tx.financeData.update({ where: { id: atual.id }, data: { concluidoEm: new Date() } })).concluidoEm;
+    let concluidoEm = atual.concluidoEm;
+    if (!concluidoEm) {
+      concluidoEm = new Date();
+      await gravarSemMudarVersao(tx, atual, { concluidoEm });
+    }
 
     const jaExiste = await tx.financeData.findUnique({
       where: { userId_mesReferencia: { userId, mesReferencia: proximo } },
@@ -72,7 +78,13 @@ export async function DELETE(req: Request) {
   const mes = new URL(req.url).searchParams.get("mes");
   if (!mes || !MES_REGEX.test(mes)) return erro("mes inválido (use AAAA-MM)");
 
-  await prisma.financeData.updateMany({ where: { userId, mesReferencia: mes }, data: { concluidoEm: null } });
+  // Sem mexer em atualizadoEm (a versão do mês): reabrir não é uma alteração dos dados
+  const atual = await prisma.financeData.findUnique({
+    where: { userId_mesReferencia: { userId, mesReferencia: mes } },
+    select: { id: true, atualizadoEm: true },
+  });
+
+  if (atual) await gravarSemMudarVersao(prisma, atual, { concluidoEm: null });
 
   return Response.json({ success: true });
 }
