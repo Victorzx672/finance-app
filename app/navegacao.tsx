@@ -5,6 +5,7 @@ import { NOME_APP } from "@/lib/app";
 import {
   IconeAjustes,
   IconeAlvo,
+  IconeCalculadora,
   IconeDownload,
   IconeEmail,
   IconeGrafico,
@@ -24,9 +25,14 @@ export const ABAS = [
   { id: "ano", rotulo: "Resumo do ano", curto: "Ano", Icone: IconeGrafico },
   { id: "dicas", rotulo: "Dicas", curto: "Dicas", Icone: IconeLampada },
   { id: "prefs", rotulo: "Preferências", curto: "Ajustes", Icone: IconeAjustes },
+  // Só no menu lateral: no celular a barra de baixo fica com 5 abas e o simulador abre por "Este mês"
+  { id: "simular", rotulo: "Simular compra", curto: "Simular", Icone: IconeCalculadora, soNoComputador: true },
 ] as const;
 
 export type Aba = (typeof ABAS)[number]["id"];
+
+/** Abas da barra de baixo (celular). */
+const ABAS_CELULAR = ABAS.filter((a) => !("soNoComputador" in a));
 
 export function Marca({ pequena }: { pequena?: boolean }) {
   return (
@@ -80,7 +86,9 @@ export function BarraLateral({
 
 /** Abas embaixo da tela (celular), como num app instalado. */
 export function BarraInferior({ aba, onAba }: { aba: Aba; onAba: (a: Aba) => void }) {
-  const indice = ABAS.findIndex((a) => a.id === aba);
+  // Aba que não está na barra (o simulador) fica sob "Mês", que é por onde se chega a ela
+  const naBarra = ABAS_CELULAR.some((a) => a.id === aba) ? aba : "mes";
+  const indice = ABAS_CELULAR.findIndex((a) => a.id === naBarra);
 
   return (
     <nav className="bottom-nav" aria-label="Seções">
@@ -89,7 +97,7 @@ export function BarraInferior({ aba, onAba }: { aba: Aba; onAba: (a: Aba) => voi
         style={{ transform: `translateX(${indice * 100}%)` }}
         aria-hidden="true"
       />
-      {ABAS.map((a) => (
+      {ABAS_CELULAR.map((a) => (
         <button
           key={a.id}
           className="bottom-nav-item"

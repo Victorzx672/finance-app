@@ -20,7 +20,7 @@ export interface LinhaFatura {
 
 export interface ResultadoFatura {
   linhas: LinhaFatura[];
-  /** pagamentos, estornos e linhas sem valor que não viram compra */
+  /** pagamentos, estornos (e as compras que eles anulam) e linhas sem valor que não viram compra */
   ignoradas: number;
   erro?: string;
 }
@@ -73,19 +73,31 @@ export function lerCsv(texto: string): string[][] {
   return linhas;
 }
 
-/** "123.45", "1.234,56", "R$ 12,30" ou "-50" -> número (NaN se não der). */
+/**
+ * "123.45", "1.234,56", "R$ 12,30", "-50", "1.234" (mil) ou "(12,30)" (negativo, formato
+ * contábil) -> número (NaN se não der).
+ */
 export function lerValor(texto: string): number {
+  const entreParenteses = /\(.*\d.*\)/.test(texto);
   let t = texto.replace(/[^\d,.-]/g, "");
   if (!/\d/.test(t)) return NaN;
   const virgula = t.lastIndexOf(",");
   const ponto = t.lastIndexOf(".");
 
-  // o último separador é o decimal; o outro, se houver, é de milhar
-  if (virgula > ponto) t = t.replace(/\./g, "").replace(",", ".");
-  else t = t.replace(/,/g, "");
+  if (virgula >= 0 && ponto >= 0) {
+    // os dois: o último é o decimal e o outro é de milhar
+    t = virgula > ponto ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, "");
+  } else if (virgula >= 0 || ponto >= 0) {
+    // um tipo só: é de milhar se aparece mais de uma vez ("1.234.567"), ou uma vez seguido de
+    // exatamente 3 dígitos ("1.234") e com algo além de zero antes ("0,500" é meio real)
+    const partes = t.split(virgula >= 0 ? "," : ".");
+    const milhar = partes.length > 2 || (partes[1].length === 3 && !/^-?0*$/.test(partes[0]));
+    t = partes.join(milhar ? "" : ".");
+  }
 
   const n = Number(t);
-  return Number.isFinite(n) ? n : NaN;
+  if (!Number.isFinite(n)) return NaN;
+  return entreParenteses ? -Math.abs(n) : n;
 }
 
 /** "2026-10-05" ou "05/10/2026" -> dia do mês */
@@ -191,12 +203,16 @@ const COLUNAS = {
 
 const achar = (cabecalho: string[], nomes: string[]) => cabecalho.findIndex((c) => nomes.includes(normalizar(c)));
 
-// Linhas que não são compras (pagamento da fatura, créditos)
-const NAO_COMPRA = /pagamento (recebido|em |da fatura)|saldo restante|credito de|estorno/;
+// Pagamento da fatura e saldo de outro mês: só ficam de fora
+const PAGAMENTO = /pagamento (recebido|em |da fatura)|saldo restante/;
+// Estorno e crédito (com qualquer sinal): ficam de fora e anulam uma compra de mesmo valor
+const ESTORNO = /estorno|credito de/;
 
 /**
- * Transforma o CSV da fatura em compras. Valores negativos (pagamentos e estornos)
- * ficam de fora. `existentes` são as compras que já estão no mês, para marcar repetidas.
+ * Transforma o CSV da fatura em compras. Pagamentos e valores negativos ficam de fora, e cada
+ * estorno anula uma compra de mesmo valor (de preferência a da loja citada no estorno), porque
+ * a fatura real não cobra nenhuma das duas. `existentes` são as compras que já estão no mês,
+ * para marcar repetidas.
  */
 export function interpretarFatura(
   texto: string,
@@ -228,26 +244,46 @@ export function interpretarFatura(
     restantes.set(chave, (restantes.get(chave) ?? 0) + 1);
   }
 
-  const linhas: LinhaFatura[] = [];
+  const compras: { indice: number; cols: string[]; nome: string; valor: number; parcela: ReturnType<typeof lerParcela> }[] = [];
+  const estornos: { titulo: string; valor: number }[] = [];
   let ignoradas = 0;
 
   tabela.slice(1).forEach((cols, indice) => {
     const titulo = (cols[iNome] ?? "").trim();
     const valor = arredondar(lerValor(cols[iValor] ?? ""));
+    const normalizado = normalizar(titulo);
 
-    if (!titulo || !Number.isFinite(valor) || valor <= 0 || NAO_COMPRA.test(normalizar(titulo))) {
-      ignoradas++;
-      return;
+    if (titulo && Number.isFinite(valor) && !PAGAMENTO.test(normalizado)) {
+      if (ESTORNO.test(normalizado)) {
+        estornos.push({ titulo: normalizado, valor: Math.abs(valor) });
+      } else if (valor > 0) {
+        const parcela = lerParcela(titulo);
+        compras.push({ indice, cols, nome: (parcela?.nome ?? titulo).slice(0, 80), valor, parcela });
+        return;
+      }
     }
 
-    const parcela = lerParcela(titulo);
-    const nome = (parcela?.nome ?? titulo).slice(0, 80);
+    ignoradas++;
+  });
+
+  // Cada estorno anula uma compra só: a de mesmo valor cuja loja aparece no estorno ou, sem isso, a primeira
+  for (const estorno of estornos) {
+    const mesmoValor = compras.filter((c) => c.valor === estorno.valor);
+    const anulada = mesmoValor.find((c) => estorno.titulo.includes(normalizar(c.nome))) ?? mesmoValor[0];
+
+    if (anulada) {
+      compras.splice(compras.indexOf(anulada), 1);
+      ignoradas++;
+    }
+  }
+
+  const linhas = compras.map(({ indice, cols, nome, valor, parcela }): LinhaFatura => {
     const chave = `${normalizar(nome)}|${valor.toFixed(2)}`;
     const jaLancada = (restantes.get(chave) ?? 0) > 0;
 
     if (jaLancada) restantes.set(chave, (restantes.get(chave) ?? 0) - 1);
 
-    linhas.push({
+    return {
       id: indice,
       dia: iData >= 0 ? lerDia(cols[iData] ?? "") : null,
       nome,
@@ -255,7 +291,7 @@ export function interpretarFatura(
       categoria: adivinharCategoria(nome, iCategoria >= 0 ? (cols[iCategoria] ?? "").trim() : null, aprendidas),
       parcela: parcela ? { atual: parcela.atual, total: parcela.total } : null,
       jaLancada,
-    });
+    };
   });
 
   return { linhas, ignoradas };

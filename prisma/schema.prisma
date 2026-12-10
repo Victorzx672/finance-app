@@ -23,7 +23,8 @@ model User {
   alertaEmail   Boolean @default(true)
   /// Limite de gasto por categoria: { "Lazer": 300 }
   orcamentos    Json    @default("{}")
-  /// Dados dos cartões: { "Nubank": { "limite": 5000, "fechamento": 25, "vencimento": 5 } }
+  /// Cartões do usuário (nome -> dados), regras em lib/cartoes.ts:
+  /// { "Nubank": { "limite": 5000, "fechamento": 25, "vencimento": 5, "cor": "roxo" } }, com "arquivado": true só quando arquivado.
   cartoes       Json    @default("{}")
   /// Dinheiro guardado que não está em nenhuma meta. O total guardado soma isto + as metas.
   guardadoGeral Float   @default(0)
@@ -73,6 +74,17 @@ model TentativaLogin {
   @@index([criadoEm])
 }
 
+/// E-mail enviado, para limitar quantos saem (regras em lib/limite-envios.ts). chave: "recuperacao:<id>",
+/// "verificacao:<id>", "resumo:<id>" ou "lembrete:<id>:<AAAA-MM-DD>".
+/// Registros com mais de 48 horas não servem mais e são apagados ao registrar novos envios.
+model RegistroEnvio {
+  id       Int      @id @default(autoincrement())
+  chave    String
+  criadoEm DateTime @default(now())
+
+  @@index([chave, criadoEm])
+}
+
 model TokenEmail {
   id        Int       @id @default(autoincrement())
   tipo      TipoToken
@@ -114,7 +126,7 @@ model Expense {
   id        Int     @id @default(autoincrement())
   nome      String
   valor     Float
-  cartao    String? // nulo = gasto avulso; senão, o nome do cartão (ver lib/cartoes.ts)
+  cartao    String? // nulo = gasto avulso; senão, o nome de um cartão da lista do usuário (User.cartoes)
   categoria String? // ver lib/categorias.ts; nulo = sem categoria
   pessoa    String? // quem gastou (ver User.pessoas)
   dia       Int? // dia do mês em que a compra foi feita (1 a 31), opcional
@@ -181,8 +193,8 @@ model SaldoGuardado {
   @@unique([userId, mes])
 }
 
-/// Marca uma conta (ou a fatura do cartão) como paga em um mês.
-/// chave: "conta:<id>" ou "fatura:<cartão>".
+/// Marca uma conta (ou a fatura de um cartão) como paga em um mês.
+/// chave: "conta:<id>" ou "fatura:<nome do cartão>" (o nome vem da lista do usuário, User.cartoes).
 model Pagamento {
   id    Int    @id @default(autoincrement())
   chave String

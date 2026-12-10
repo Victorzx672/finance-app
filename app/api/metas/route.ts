@@ -1,8 +1,9 @@
 import { getUserIdFromSession } from "@/lib/auth";
 import { arredondar } from "@/lib/calculos";
-import { erro, lerJson, naoAutorizado, textoValido, valorNaoNegativo, valorPositivo } from "@/lib/api";
+import { erro, idValido, lerJson, naoAutorizado, textoValido, valorNaoNegativo, valorPositivo } from "@/lib/api";
+import { aplicarAporte } from "@/lib/metas";
 import { prisma } from "@/lib/prisma";
-import { registrarSaldoGuardado } from "@/lib/servidor-guardado";
+import { aportarNaMeta, registrarSaldoGuardado } from "@/lib/servidor-guardado";
 
 const MAX_METAS = 20;
 
@@ -83,11 +84,16 @@ export async function PATCH(req: Request) {
     dados.guardado = arredondar(b.guardado);
   }
 
+  // Depósito sozinho é somado pelo banco (dois ao mesmo tempo não se perdem); junto com um
+  // `guardado` novo, entra nesse valor
+  let aporte: number | null = null;
+
   if (b.aporte !== undefined) {
     if (typeof b.aporte !== "number" || !Number.isFinite(b.aporte) || Math.abs(b.aporte) >= 1e9) {
       return erro("Valor do depósito inválido.");
     }
-    dados.guardado = Math.max(0, arredondar((dados.guardado ?? meta.guardado) + b.aporte));
+    if (dados.guardado !== undefined) dados.guardado = aplicarAporte(dados.guardado, b.aporte);
+    else aporte = b.aporte;
   }
 
   if (b.reserva !== undefined) {
@@ -95,7 +101,11 @@ export async function PATCH(req: Request) {
     dados.reserva = b.reserva;
   }
 
-  await prisma.meta.update({ where: { id: meta.id }, data: dados });
+  await prisma.$transaction(async (tx) => {
+    if (Object.keys(dados).length > 0) await tx.meta.update({ where: { id: meta.id }, data: dados });
+    if (aporte !== null) await aportarNaMeta(tx, meta.id, aporte);
+  });
+
   await registrarSaldoGuardado(userId);
   return Response.json({ success: true });
 }
@@ -104,8 +114,8 @@ export async function DELETE(req: Request) {
   const userId = await getUserIdFromSession();
   if (!userId) return naoAutorizado();
 
-  const id = Number(new URL(req.url).searchParams.get("id"));
-  if (!Number.isInteger(id) || id <= 0) return erro("id inválido");
+  const id = idValido(new URL(req.url).searchParams.get("id"));
+  if (id === null) return erro("id inválido");
 
   await prisma.meta.deleteMany({ where: { id, userId } });
   await registrarSaldoGuardado(userId);

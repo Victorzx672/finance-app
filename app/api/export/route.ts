@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { getUserIdFromSession } from "@/lib/auth";
 import { naoAutorizado } from "@/lib/api";
-import { labelMes } from "@/lib/meses";
+import { hojeEmBrasilia } from "@/lib/lembretes";
+import { chaveMes, labelMes } from "@/lib/meses";
 import { numeroDaParcela } from "@/lib/parcelas";
 import { contasDoMes } from "@/lib/resumo-mes";
 
@@ -98,7 +99,9 @@ export async function GET() {
 
   // BOM no início para o Excel reconhecer acentos (UTF-8)
   const csv = "﻿" + linhas.map((l) => l.map(campo).join(";")).join("\r\n") + "\r\n";
-  const hoje = new Date().toISOString().slice(0, 10);
+  // Data de Brasília (o servidor roda em UTC: às 22h já seria o dia seguinte)
+  const dia = hojeEmBrasilia();
+  const hoje = `${chaveMes(dia)}-${String(dia.getDate()).padStart(2, "0")}`;
 
   return new Response(csv, {
     headers: {

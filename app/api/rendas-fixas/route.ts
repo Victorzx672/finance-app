@@ -1,6 +1,6 @@
 import { getUserIdFromSession } from "@/lib/auth";
 import { arredondar } from "@/lib/calculos";
-import { erro, lerJson, naoAutorizado, textoValido, valorPositivo } from "@/lib/api";
+import { erro, idValido, lerJson, naoAutorizado, textoValido, valorPositivo } from "@/lib/api";
 import { MES_REGEX, somarMes } from "@/lib/parcelas";
 import { prisma } from "@/lib/prisma";
 import { contaAtiva } from "@/lib/resumo-mes";
@@ -108,10 +108,10 @@ export async function DELETE(req: Request) {
   if (!userId) return naoAutorizado();
 
   const params = new URL(req.url).searchParams;
-  const id = Number(params.get("id"));
+  const id = idValido(params.get("id"));
   const mes = params.get("mes");
 
-  if (!Number.isInteger(id) || id <= 0) return erro("id inválido");
+  if (id === null) return erro("id inválido");
   if (!mes || !MES_REGEX.test(mes)) return erro("mes inválido (use AAAA-MM)");
 
   const atual = await prisma.rendaFixa.findFirst({ where: { id, userId } });

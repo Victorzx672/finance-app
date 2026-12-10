@@ -70,6 +70,7 @@ import { AcaoGuardar, CartaoGuardado } from "./guardado";
 import {
   IconeAlerta,
   IconeAlvo,
+  IconeCalculadora,
   IconeCalendario,
   IconeCarteira,
   IconeCheck,
@@ -94,6 +95,7 @@ import { PainelPreferencias } from "./preferencias";
 import { RendasFixas, type EdicaoRendaFixa } from "./rendas-fixas";
 import { PainelAno } from "./resumo-ano";
 import { SeletorMes } from "./seletor-mes";
+import { Simulador } from "./simulador";
 import { InputField, fmt, numero, type Gasto } from "./ui";
 
 const CARTAO = "Nubank";
@@ -140,6 +142,7 @@ const SUBTITULO_ABA: Record<Exclude<Aba, "mes">, string> = {
   ano: "Como foi o ano, mês a mês.",
   dicas: "Onde dá para gastar menos e como guardar com segurança.",
   prefs: "Avisos, pessoas, orçamentos e dados do cartão.",
+  simular: "Veja quanto uma compra comprometeria da sua renda, mês a mês.",
 };
 
 const saudacao = () => {
@@ -768,7 +771,7 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
         alternarOcultar();
       } else if (tecla === "t") {
         alternarTema();
-      } else if (/^[1-5]$/.test(e.key)) {
+      } else if (/^[1-6]$/.test(e.key)) {
         irParaAba(ABAS[Number(e.key) - 1].id);
       } else if (aba === "mes" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
         const novo = somarMes(mesSelecionado, e.key === "ArrowLeft" ? -1 : 1);
@@ -809,6 +812,29 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
     } catch {
       return "Não foi possível conectar ao servidor.";
     }
+  };
+
+  /** "Registrar essa compra" do simulador: cria a compra parcelada e atualiza o mês na tela. */
+  const registrarSimulada = async (corpo: object) => {
+    const falha = await chamar("/api/parcelamentos", "POST", corpo);
+
+    if (falha) {
+      mostrarAviso("error", falha);
+      return false;
+    }
+
+    await Promise.all([carregarParcelas(mesSelecionado), carregarHistorico()]);
+    return true;
+  };
+
+  /** Do simulador para a renda fixa, em "Este mês". */
+  const irParaRenda = () => {
+    setAba("mes");
+    setTimeout(() => {
+      document
+        .querySelector(".input-section--entrada")
+        ?.scrollIntoView({ behavior: reduzMovimento() ? "auto" : "smooth", block: "center" });
+    }, 80);
   };
 
   // Gastos avulsos e do cartão
@@ -1313,6 +1339,10 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
 
           {aba === "ano" && <PainelAno historico={historico} anoAtual={anoAtual} />}
 
+          {aba === "simular" && (
+            <Simulador mesAtual={mesAtual} cartao={CARTAO} registrar={registrarSimulada} onCadastrarRenda={irParaRenda} />
+          )}
+
           {aba === "dicas" && (
             <PainelDicas mesLabel={labelMes(mesSelecionado)} dicas={dicas} totalGastos={totalGastos} passos={passos} />
           )}
@@ -1375,6 +1405,20 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
               {previsao && <PrevisaoMes previsao={previsao} limite={limiteGastos} />}
 
               <AvisoVencimentos itens={vencimentos} />
+
+              {/* no computador o simulador fica no menu lateral */}
+              <section className="card atalho-simular so-celular">
+                <span className="panel-icone panel-icone--blue" aria-hidden="true">
+                  <IconeCalculadora size={21} />
+                </span>
+                <p className="atalho-simular-texto">
+                  <strong>Pensando numa compra?</strong>
+                  Veja quanto ela pesaria na sua renda, mês a mês.
+                </p>
+                <button type="button" className="btn btn-outline" onClick={() => irParaAba("simular")}>
+                  Simular compra
+                </button>
+              </section>
 
               {sugestao && !travado && (
                 <section className="card copy-banner">

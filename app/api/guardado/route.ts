@@ -1,9 +1,8 @@
 import { getUserIdFromSession } from "@/lib/auth";
 import { arredondar } from "@/lib/calculos";
 import { erro, lerJson, naoAutorizado, valorNaoNegativo } from "@/lib/api";
-import { aplicarAporte } from "@/lib/metas";
 import { prisma } from "@/lib/prisma";
-import { registrarSaldoGuardado } from "@/lib/servidor-guardado";
+import { aportarNoGuardadoGeral, registrarSaldoGuardado } from "@/lib/servidor-guardado";
 
 /** Dinheiro guardado sem meta + a foto mensal do total guardado (para o gráfico de evolução). */
 export async function GET() {
@@ -48,13 +47,9 @@ export async function PUT(req: Request) {
     return erro("Valor inválido.");
   }
 
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { guardadoGeral: true } });
-  if (!user) return naoAutorizado();
-
-  await prisma.user.update({
-    where: { id: userId },
-    data: { guardadoGeral: aplicarAporte(user.guardadoGeral, b.aporte) },
-  });
+  // Somado pelo banco: dois aportes ao mesmo tempo não se perdem
+  const aporte = b.aporte;
+  await prisma.$transaction((tx) => aportarNoGuardadoGeral(tx, userId, aporte));
 
   await registrarSaldoGuardado(userId);
   return Response.json({ success: true });

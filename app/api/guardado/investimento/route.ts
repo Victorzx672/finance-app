@@ -1,11 +1,10 @@
 import { getUserIdFromSession } from "@/lib/auth";
 import { arredondar } from "@/lib/calculos";
 import { erro, lerJson, naoAutorizado, valorNaoNegativo } from "@/lib/api";
-import { aplicarAporte } from "@/lib/metas";
 import { mensagemMesesConcluidos } from "@/lib/meses-travados";
 import { MES_REGEX } from "@/lib/parcelas";
 import { prisma } from "@/lib/prisma";
-import { registrarSaldoGuardado } from "@/lib/servidor-guardado";
+import { aportarNoGuardadoGeral, registrarSaldoGuardado } from "@/lib/servidor-guardado";
 import { gravarSemMudarVersao } from "@/lib/servidor-mes";
 
 /**
@@ -24,34 +23,43 @@ export async function POST(req: Request) {
   if (!valorNaoNegativo(b.valor)) return erro("Valor inválido.");
 
   const valor = arredondar(b.valor);
+  const mesReferencia = b.mes;
 
   const resultado = await prisma.$transaction(async (tx) => {
-    const mes = await tx.financeData.findUnique({
-      where: { userId_mesReferencia: { userId, mesReferencia: b.mes as string } },
-      select: { id: true, investimentoGuardado: true, concluidoEm: true, atualizadoEm: true },
-    });
+    // A gravação só vale se o mês continua como foi lido (mesmo valor guardado e não concluído):
+    // dois "Guardei" ao mesmo tempo não somam a mesma diferença duas vezes. Quem perder a corrida
+    // relê o mês e soma só o que faltar.
+    for (let tentativa = 0; tentativa < 3; tentativa++) {
+      const mes = await tx.financeData.findUnique({
+        where: { userId_mesReferencia: { userId, mesReferencia } },
+        select: { id: true, investimentoGuardado: true, concluidoEm: true, atualizadoEm: true },
+      });
 
-    if (!mes) return null;
-    if (mes.concluidoEm) return "concluido" as const;
+      if (!mes) return null;
+      if (mes.concluidoEm) return "concluido" as const;
 
-    const user = await tx.user.findUnique({ where: { id: userId }, select: { guardadoGeral: true } });
-    if (!user) return null;
+      // Não mexe em atualizadoEm (a versão do mês, veja versaoDoMes): guardar não muda o que a tela
+      // salva, então não pode causar conflito falso no próximo salvamento.
+      const gravou = await gravarSemMudarVersao(
+        tx,
+        mes,
+        { investimentoGuardado: valor },
+        { investimentoGuardado: mes.investimentoGuardado, concluidoEm: null }
+      );
+      if (!gravou) continue;
 
-    const diferenca = arredondar(valor - mes.investimentoGuardado);
+      const diferenca = arredondar(valor - mes.investimentoGuardado);
+      if (diferenca !== 0) await aportarNoGuardadoGeral(tx, userId, diferenca);
 
-    // Não mexe em atualizadoEm (a versão do mês, veja versaoDoMes): guardar não muda o que a tela
-    // salva, então não pode causar conflito falso no próximo salvamento.
-    await gravarSemMudarVersao(tx, mes, { investimentoGuardado: valor });
-    await tx.user.update({
-      where: { id: userId },
-      data: { guardadoGeral: aplicarAporte(user.guardadoGeral, diferenca) },
-    });
+      return valor;
+    }
 
-    return valor;
+    return "conflito" as const;
   });
 
   if (resultado === null) return erro("Salve o mês antes de guardar o que sobrou.", 404);
-  if (resultado === "concluido") return erro(mensagemMesesConcluidos([b.mes as string]), 409);
+  if (resultado === "concluido") return erro(mensagemMesesConcluidos([mesReferencia]), 409);
+  if (resultado === "conflito") return erro("O mês mudou enquanto você guardava. Tente de novo.", 409);
 
   await registrarSaldoGuardado(userId);
   return Response.json({ success: true, investimentoGuardado: resultado });

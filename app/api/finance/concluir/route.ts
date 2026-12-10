@@ -2,6 +2,7 @@ import { getUserIdFromSession } from "@/lib/auth";
 import { erro, lerJson, naoAutorizado } from "@/lib/api";
 import { somar } from "@/lib/calculos";
 import { devePrepararProximo, prepararProximoMes, temAlgoParaCopiar } from "@/lib/fechamento";
+import { hojeEmBrasilia } from "@/lib/lembretes";
 import { chaveMes } from "@/lib/meses";
 import { MES_REGEX, somarMes } from "@/lib/parcelas";
 import { prisma } from "@/lib/prisma";
@@ -47,7 +48,8 @@ export async function POST(req: Request) {
       select: { id: true },
     });
 
-    if (jaExiste || !devePrepararProximo(proximo, chaveMes(new Date()))) return { concluidoEm, preparado: false };
+    // Mês atual de Brasília (o servidor roda em UTC: às 22h do dia 30 já seria o mês seguinte)
+    if (jaExiste || !devePrepararProximo(proximo, chaveMes(hojeEmBrasilia()))) return { concluidoEm, preparado: false };
 
     const base = prepararProximoMes(atual, contasDoMes(rendasFixas, proximo).length > 0);
     if (!temAlgoParaCopiar(base)) return { concluidoEm, preparado: false };

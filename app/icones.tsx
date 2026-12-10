@@ -41,6 +41,14 @@ export const IconeAjustes = ({ size }: P) => (
   </Icon>
 );
 
+export const IconeCalculadora = ({ size }: P) => (
+  <Icon size={size}>
+    <rect x="5" y="2.5" width="14" height="19" rx="2.5" />
+    <path d="M8.5 6.5h7v3h-7z" />
+    <path d="M8.5 13h.01M12 13h.01M15.5 13h.01M8.5 17h.01M12 17h.01M15.5 17h.01" />
+  </Icon>
+);
+
 export const IconeMais = ({ size }: P) => (
   <Icon size={size}>
     <path d="M12 5v14M5 12h14" />

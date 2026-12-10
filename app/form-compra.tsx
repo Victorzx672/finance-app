@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { CATEGORIAS, corDaCategoria } from "@/lib/categorias";
 import { chaveMes, labelCurto } from "@/lib/meses";
 import { somarMes } from "@/lib/parcelas";
+import { valorDaParcela } from "@/lib/simulacao";
 import { nomesConhecidos, sugerirPeloNome, type CompraConhecida } from "@/lib/sugestao";
 import { IconeCheck } from "./icones";
 import { fmt, numero } from "./ui";
@@ -93,7 +94,7 @@ export function FormularioCompra({
 
   /** Com o valor total preenchido, a parcela é calculada (total ÷ número de parcelas). */
   const calcularParcela = (totalDaCompra: number, parcelas: number) => {
-    if (totalDaCompra > 0 && parcelas >= 2) setValor(Math.round((totalDaCompra / parcelas) * 100) / 100);
+    if (totalDaCompra > 0 && parcelas >= 2) setValor(valorDaParcela(totalDaCompra, parcelas));
   };
 
   const enviar = async (e: React.FormEvent) => {

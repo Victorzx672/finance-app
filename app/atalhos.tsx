@@ -6,7 +6,7 @@ const ATALHOS: [string[], string][] = [
   [["N"], "Lançar um gasto novo"],
   [["Ctrl", "S"], "Salvar as alterações do mês"],
   [["←", "→"], "Mês anterior / próximo mês"],
-  [["1", "…", "5"], "Ir para Mês, Metas, Ano, Dicas, Preferências"],
+  [["1", "…", "6"], "Ir para Mês, Metas, Ano, Dicas, Preferências, Simular compra"],
   [["O"], "Ocultar ou mostrar os valores"],
   [["T"], "Alternar modo claro e escuro"],
   [["?"], "Mostrar esta lista"],

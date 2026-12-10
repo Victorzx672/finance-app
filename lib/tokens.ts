@@ -45,7 +45,11 @@ export async function criarToken(userId: number, tipo: TipoToken) {
   return token;
 }
 
-/** Valida o token e o consome (uso único). Retorna o userId ou null. */
+/**
+ * Valida o token e o consome (uso único). Retorna o userId ou null.
+ * O link aberto duas vezes ao mesmo tempo (ex.: antivírus conferindo o e-mail) não dá erro:
+ * só o pedido que de fato apagou o token vale; o outro recebe null.
+ */
 export async function consumirToken(token: string, tipo: TipoToken) {
   if (!token) return null;
 
@@ -55,9 +59,9 @@ export async function consumirToken(token: string, tipo: TipoToken) {
 
   if (!registro || registro.tipo !== tipo) return null;
 
-  await prisma.tokenEmail.delete({ where: { id: registro.id } });
+  const { count } = await prisma.tokenEmail.deleteMany({ where: { id: registro.id } });
 
-  if (registro.expiraEm < new Date()) return null;
+  if (count !== 1 || registro.expiraEm < new Date()) return null;
 
   return registro.userId;
 }
