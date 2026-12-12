@@ -2008,6 +2008,11 @@ button { -webkit-user-select: none; user-select: none; }
 .oculto .meta-prazo,
 .oculto .reserva-textos,
 .oculto .ano-valores,
+.oculto .prev-destaque,
+.oculto .prev-mes-valor,
+.oculto .prev-conta dd,
+.oculto .avp-conta dd,
+.oculto .avp .sim-veredito-texto,
 .oculto .dicas-resumo strong,
 .oculto .dica-economia,
 .oculto .input-section .field-hint,
@@ -2432,13 +2437,14 @@ button { -webkit-user-select: none; user-select: none; }
   .sim {
     display: grid;
     grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
-    grid-template-areas: "form resultado" "form registrar";
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas: "form resultado" "form avp" "form registrar";
     align-items: start;
   }
   .sim-form { grid-area: form; }
   .sim-resultado { grid-area: resultado; }
   .sim-registrar { grid-area: registrar; }
+  .sim > .avp { grid-area: avp; }
 }
 
 @media (min-width: 1180px) and (min-height: 700px) {
@@ -2922,3 +2928,50 @@ button { -webkit-user-select: none; user-select: none; }
 
 /* Área de soltar arquivo: o input real é invisível, então o foco aparece na moldura */
 .soltar-arquivo:focus-within { border-color: var(--blue); outline: 3px solid color-mix(in srgb, var(--blue) 45%, transparent); outline-offset: 2px; }
+
+/* ══ À vista ou parcelado? (Simulador) ═════════════════════ */
+
+.avp-resumo { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 22px; border-radius: var(--r); }
+.avp-resumo::-webkit-details-marker { display: none; }
+.avp-resumo > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.avp-resumo::after { content: ""; flex-shrink: 0; width: 9px; height: 9px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform 0.2s var(--ease); }
+@media (prefers-reduced-motion: reduce) { .avp-resumo::after { transition: none; } }
+.avp-detalhes[open] > .avp-resumo::after { transform: rotate(-135deg); }
+.avp-resumo:focus-visible { outline: 2px solid var(--blue); outline-offset: -3px; }
+.avp-corpo-campos { display: flex; flex-direction: column; gap: 16px; padding-top: 0; }
+.avp-campos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 7.5rem); gap: 16px 12px; align-items: start; }
+.avp-campo-largo, .avp-campos > .field:last-child { grid-column: 1 / -1; }
+.avp-campo-largo .segmentos { margin-bottom: 8px; }
+.avp-corpo { display: flex; flex-direction: column; gap: 12px; }
+.avp-conta .field-hint { margin-top: 8px; }
+
+/* ══ Previsão (Resumo do ano) ══════════════════════════════ */
+
+.prev { position: relative; overflow: clip; } /* a tabela só-leitor (absoluta) não estica a página em tela estreita */
+.prev-corpo { display: flex; flex-direction: column; gap: 16px; padding-top: 0; }
+.prev-rotulo { display: block; font-size: 13.5px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; }
+.prev-controles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 16px; align-items: start; }
+.prev-destaque { padding: 14px 16px; border-radius: var(--r); background: var(--green-soft); border: 1px solid color-mix(in srgb, var(--green) 28%, transparent); font-size: 14.5px; line-height: 1.5; color: var(--text-2); }
+.prev-destaque strong { color: var(--green-text); font: 800 17px var(--font-titulo); }
+.prev-metas { margin-top: 6px; padding-left: 18px; list-style: disc; display: flex; flex-direction: column; gap: 2px; }
+.prev-metas b { color: var(--text); }
+.prev-subtitulo { font: 700 15px var(--font-titulo); }
+.prev-lista { display: flex; flex-direction: column; gap: 4px; }
+.prev-mes > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: minmax(64px, 1fr) auto auto; align-items: baseline; gap: 4px 16px; min-height: 44px; padding: 11px 10px; border-radius: 12px; font-variant-numeric: tabular-nums; }
+.prev-mes > summary::-webkit-details-marker { display: none; }
+.prev-mes > summary:hover { background: var(--surface2); }
+.prev-mes > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+.prev-mes[open] > summary { background: var(--surface2); }
+.prev-mes-nome { font-weight: 700; }
+.prev-mes-valor { text-align: right; font-weight: 600; white-space: nowrap; }
+.prev-mes-valor small { color: var(--muted); font-weight: 500; font-size: 12px; }
+.prev-mes-valor.sim-negativo small { color: inherit; }
+.prev-conta { padding: 10px 12px 12px; }
+.avp-conta > summary { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; margin-left: -4px; width: fit-content; color: var(--blue-text, var(--blue)); font-weight: 600; font-size: 14px; }
+.avp-conta > summary:hover, .avp-conta[open] > summary { background: none; }
+.avp-conta > summary:hover { text-decoration: underline; }
+
+@media (max-width: 420px) {
+  .prev-mes > summary { grid-template-columns: 1fr auto; }
+  .prev-mes-valor:last-child { grid-column: 2; }
+}

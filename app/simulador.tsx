@@ -8,6 +8,7 @@ import { labelCurto, labelMes } from "@/lib/meses";
 import { MAX_PARCELAS, somarMes } from "@/lib/parcelas";
 import { MESES_SIMULACAO, simularCompra, valorDaParcela, type BaseMes, type MesSimulado } from "@/lib/simulacao";
 import { reduzMovimento } from "./animacao";
+import { ComparadorPagamento } from "./comparador-pagamento";
 import { EscolhaCartao } from "./escolha-cartao";
 import { IconeAlerta, IconeCalculadora, IconeCarteira, IconeCheck, IconeSetaBaixo } from "./icones";
 import { Vazio, fmt, numero } from "./ui";
@@ -357,6 +358,7 @@ export function Simulador({
         </div>
       </section>
 
+
       <section className="card sim-resultado" aria-labelledby={`${id}-titulo-meses`} aria-busy={carregando}>
         <div className="panel-head">
           <h2 className="panel-title" id={`${id}-titulo-meses`}>
@@ -501,6 +503,14 @@ export function Simulador({
           </div>
         )}
       </section>
+
+      <ComparadorPagamento
+        bases={bases && inicioNaTela === mesInicio ? bases : null}
+        mesInicio={mesInicio}
+        diaADia={diaADia}
+        parcelasSugeridas={parcelasOk ? n : 0}
+        totalSugerido={valorTotal}
+      />
 
       {(sim || ok) && (
         <section

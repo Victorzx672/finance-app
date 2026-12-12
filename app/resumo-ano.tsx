@@ -7,10 +7,21 @@ import { labelMes } from "@/lib/meses";
 import type { HistoricoMes } from "./dados";
 import { IconeAlerta, IconeCalendario, IconeCarteira, IconeTendencia } from "./icones";
 import { Kpi } from "./kpi";
+import { PainelPrevisao } from "./previsao-futura";
 import { Vazio, fmt } from "./ui";
 
 /** Visão do ano: totais, média mensal, mês mais caro e quantos meses passaram do limite. */
-export function PainelAno({ historico, anoAtual }: { historico: HistoricoMes[]; anoAtual: number }) {
+export function PainelAno({
+  historico,
+  anoAtual,
+  mesAtual,
+  escuro,
+}: {
+  historico: HistoricoMes[];
+  anoAtual: number;
+  mesAtual: string;
+  escuro: boolean;
+}) {
   const [ano, setAno] = useState(anoAtual);
 
   const anos = anosDisponiveis(historico, anoAtual);
@@ -118,6 +129,8 @@ export function PainelAno({ historico, anoAtual }: { historico: HistoricoMes[]; 
           </section>
         </>
       )}
+
+      <PainelPrevisao mesAtual={mesAtual} escuro={escuro} />
     </div>
   );
 }

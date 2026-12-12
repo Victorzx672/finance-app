@@ -23,7 +23,7 @@ import type { HistoricoMes } from "./dados";
 import { fmt } from "./ui";
 
 /** Os mesmos números do gráfico, em tabela que só o leitor de tela "vê". */
-function TabelaGrafico({ legenda, colunas, linhas }: { legenda: string; colunas: string[]; linhas: (string | number)[][] }) {
+export function TabelaGrafico({ legenda, colunas, linhas }: { legenda: string; colunas: string[]; linhas: (string | number)[][] }) {
   return (
     <table className="so-leitor">
       <caption>{legenda}</caption>
@@ -49,7 +49,7 @@ function TabelaGrafico({ legenda, colunas, linhas }: { legenda: string; colunas:
 
 // O Recharts não entende variáveis CSS nos atributos, então as cores dos eixos
 // e da grade mudam por aqui conforme o tema.
-const tema = (escuro: boolean) => ({
+export const tema = (escuro: boolean) => ({
   eixo: { fontSize: 12, fill: escuro ? "#8b97b0" : "#64748b" },
   grade: escuro ? "#232b3e" : "#eceef5",
   texto: escuro ? "#8b97b0" : "#64748b",
@@ -60,7 +60,7 @@ const tema = (escuro: boolean) => ({
   cursor: escuro ? "rgba(129,140,248,0.08)" : "rgba(79,70,229,0.06)",
 });
 
-const abreviar = (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v));
+export const abreviar = (v: number) => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v));
 
 interface TooltipEntry {
   name: string;
@@ -68,7 +68,7 @@ interface TooltipEntry {
   color: string;
 }
 
-function CustomTooltip({
+export function CustomTooltip({
   active,
   payload,
   label,
@@ -96,7 +96,7 @@ function CustomTooltip({
 }
 
 /** Degradê vertical para as áreas dos gráficos. */
-function Degrade({ id, cor }: { id: string; cor: string }) {
+export function Degrade({ id, cor }: { id: string; cor: string }) {
   return (
     <defs>
       <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">

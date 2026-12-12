@@ -1468,7 +1468,7 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
             </>
           )}
 
-          {aba === "ano" && <PainelAno historico={historico} anoAtual={anoAtual} />}
+          {aba === "ano" && <PainelAno historico={historico} anoAtual={anoAtual} mesAtual={mesAtual} escuro={escuro} />}
 
           {aba === "simular" && (
             <Simulador
