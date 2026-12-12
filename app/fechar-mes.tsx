@@ -478,7 +478,7 @@ export function JanelaFechamento({
         )}
       </section>
 
-      {erro && <p className="auth-msg error">{erro}</p>}
+      {erro && <p className="auth-msg error" role="alert">{erro}</p>}
 
       <div className="modal-acoes modal-acoes--linha fech-acoes">
         <button className="btn btn-outline" onClick={onFechar} disabled={!!ocupado}>

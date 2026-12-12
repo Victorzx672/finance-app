@@ -159,7 +159,7 @@ export function ImportarFatura({
             />
           </label>
 
-          {erro && <p className="auth-msg error">{erro}</p>}
+          {erro && <p className="auth-msg error" role="alert">{erro}</p>}
 
           {resultado && linhas.length > 0 && (
             <>
@@ -218,7 +218,14 @@ export function ImportarFatura({
               Cancelar
             </button>
             <button className="btn btn-primary" disabled={enviando || escolhidas.length === 0} onClick={importar}>
-              {enviando ? "Importando..." : `Importar ${escolhidas.length} compras (${fmt(total)})`}
+              {enviando ? (
+                "Importando..."
+              ) : (
+                <>
+                  Importar {escolhidas.length} {escolhidas.length === 1 ? "compra" : "compras"} (
+                  <span className="valor-oculto">{fmt(total)}</span>)
+                </>
+              )}
             </button>
           </div>
         </Modal>

@@ -6,7 +6,7 @@ import { forcaSenha } from "@/lib/validacao";
 import { useState } from "react";
 import { signIn } from "next-auth/react";
 import { AuthLayout } from "./auth-layout";
-import { InputField, LogoIcon } from "./ui";
+import { InputField, LogoIcon, focarPorSetas } from "./ui";
 
 type Tela = "login" | "cadastro" | "esqueci" | "verifique" | "enviado";
 
@@ -159,11 +159,16 @@ export default function AuthScreen() {
               : "Entre para ver suas finanças."}
           </p>
 
-          <div className="tabs" role="tablist">
-            <button type="button" role="tab" className="tab" aria-selected={tela === "login"} onClick={() => irPara("login")}>
+          <div
+            className="tabs"
+            role="tablist"
+            aria-label="Entrar ou criar conta"
+            onKeyDown={(e) => focarPorSetas(e, '[role="tab"]', "horizontal")?.click()}
+          >
+            <button type="button" role="tab" className="tab" aria-selected={tela === "login"} tabIndex={tela === "login" ? 0 : -1} onClick={() => irPara("login")}>
               Entrar
             </button>
-            <button type="button" role="tab" className="tab" aria-selected={tela === "cadastro"} onClick={() => irPara("cadastro")}>
+            <button type="button" role="tab" className="tab" aria-selected={tela === "cadastro"} tabIndex={tela === "cadastro" ? 0 : -1} onClick={() => irPara("cadastro")}>
               Criar conta
             </button>
           </div>
@@ -172,7 +177,7 @@ export default function AuthScreen() {
             {tela === "login" ? (
               <InputField
                 label="Usuário ou e-mail"
-                placeholder="Digite seu usuário ou e-mail"
+                placeholder="Ex.: maria ou maria@email.com"
                 value={identificador}
                 autoComplete="username"
                 onChange={setIdentificador}
@@ -217,7 +222,7 @@ export default function AuthScreen() {
               </button>
             )}
 
-            {aviso && <p className={`auth-msg ${aviso.tipo}`}>{aviso.texto}</p>}
+            {aviso && <p className={`auth-msg ${aviso.tipo}`} role={aviso.tipo === "error" ? "alert" : "status"}>{aviso.texto}</p>}
 
             <button type="submit" className="btn btn-primary" disabled={!podeEnviar}>
               {carregando ? <span className="btn-spinner" /> : tela === "cadastro" ? "Criar conta" : "Entrar"}
@@ -243,7 +248,7 @@ export default function AuthScreen() {
               onChange={setEmail}
             />
 
-            {aviso && <p className={`auth-msg ${aviso.tipo}`}>{aviso.texto}</p>}
+            {aviso && <p className={`auth-msg ${aviso.tipo}`} role={aviso.tipo === "error" ? "alert" : "status"}>{aviso.texto}</p>}
 
             <button type="submit" className="btn btn-primary" disabled={!podeEnviar}>
               {carregando ? <span className="btn-spinner" /> : "Enviar link"}
@@ -278,7 +283,7 @@ export default function AuthScreen() {
             ativar sua conta e depois é só entrar. O link vale por 24 horas.
           </p>
 
-          {aviso && <p className={`auth-msg ${aviso.tipo}`}>{aviso.texto}</p>}
+          {aviso && <p className={`auth-msg ${aviso.tipo}`} role={aviso.tipo === "error" ? "alert" : "status"}>{aviso.texto}</p>}
 
           <button type="button" className="btn btn-outline" onClick={reenviar} disabled={carregando}>
             {carregando ? "Enviando..." : "Reenviar e-mail"}

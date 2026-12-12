@@ -158,8 +158,16 @@ export function FormularioCompra({
     campoNome.current?.focus();
   };
 
+  // o valor vai num <span> próprio para "Ocultar valores" conseguir borrá-lo
   const rotuloBotao =
-    valor > 0 ? (parcelado && parcelasOk ? `Adicionar ${nTotal}x de ${fmt(valor)}` : `Adicionar ${fmt(valor)}`) : "Adicionar";
+    valor > 0 ? (
+      <>
+        Adicionar {parcelado && parcelasOk ? `${nTotal}x de ` : ""}
+        <span className="valor-oculto">{fmt(valor)}</span>
+      </>
+    ) : (
+      "Adicionar"
+    );
 
   return (
     <form className="expense-form form-compra" onSubmit={enviar} noValidate>
@@ -186,7 +194,6 @@ export function FormularioCompra({
               ref={campoNome}
               type="text"
               placeholder={placeholder}
-              aria-label={`Nome - ${titulo}`}
               aria-invalid={faltando.nome || undefined}
               list={`${id}-nomes`}
               autoComplete="off"
@@ -213,7 +220,6 @@ export function FormularioCompra({
               step="0.01"
               inputMode="decimal"
               placeholder="0,00"
-              aria-label={parcelado ? `Valor da parcela - ${titulo}` : `Valor - ${titulo}`}
               aria-invalid={faltando.valor || undefined}
               value={valor || ""}
               onChange={(e) => {
@@ -277,7 +283,9 @@ export function FormularioCompra({
 
           {!parcelado && (
             <div className="form-compra-grupo">
-              <span className="field-label">Dia da compra</span>
+              <label className="field-label" htmlFor={`${id}-dia`}>
+                Dia da compra
+              </label>
               <div className="form-compra-dia">
                 {ehMesAtual && (
                   <>
@@ -307,8 +315,8 @@ export function FormularioCompra({
                     min={1}
                     max={31}
                     inputMode="numeric"
+                    id={`${id}-dia`}
                     placeholder="Dia"
-                    aria-label={`Dia da compra - ${titulo}`}
                     title="Dia do mês da compra (opcional)"
                     value={dia}
                     onChange={(e) => setDia(e.target.value)}
@@ -332,7 +340,6 @@ export function FormularioCompra({
                   inputMode="numeric"
                   value={atual}
                   onChange={(e) => setAtual(e.target.value)}
-                  aria-label="Parcela deste mês"
                 />
               </div>
             </label>
@@ -352,7 +359,6 @@ export function FormularioCompra({
                     setTotal(e.target.value);
                     calcularParcela(totalCompra, Math.floor(Number(e.target.value)) || 0);
                   }}
-                  aria-label="Total de parcelas"
                 />
               </div>
             </label>
@@ -374,7 +380,6 @@ export function FormularioCompra({
                     calcularParcela(v, nTotal);
                     if (v > 0 && faltando.valor) setFaltando((f) => ({ ...f, valor: false }));
                   }}
-                  aria-label="Valor total da compra"
                 />
               </div>
             </label>
@@ -396,7 +401,7 @@ export function FormularioCompra({
         </div>
       )}
 
-      {erro && <p className="auth-msg error">{erro}</p>}
+      {erro && <p className="auth-msg error" role="alert">{erro}</p>}
 
       <div className="form-compra-rodape">
         <span className="form-compra-ok" role="status">

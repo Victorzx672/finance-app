@@ -134,6 +134,7 @@ export function InputField({
           value={value === 0 && numerico ? "" : value}
           onChange={(e) => onChange(e.target.value)}
           autoComplete={autoComplete}
+          aria-describedby={hint ? `${id}-dica` : undefined}
           {...(numerico && { min: 0, max, step: "0.01", inputMode: "decimal" as const })}
         />
 
@@ -141,8 +142,38 @@ export function InputField({
         {action}
       </div>
 
-      {hint && <span className="field-hint">{hint}</span>}
+      {hint && (
+        <span id={`${id}-dica`} className="field-hint">
+          {hint}
+        </span>
+      )}
     </div>
   );
 }
 
+
+/**
+ * Setas do teclado entre itens de um grupo (abas, menu). Move o foco e devolve o item
+ * focado (ou null se a tecla não é de navegação). Usa preventDefault, então o atalho
+ * global ← → de trocar o mês não dispara junto.
+ */
+export function focarPorSetas(
+  e: React.KeyboardEvent<HTMLElement>,
+  seletor: string,
+  eixo: "horizontal" | "vertical",
+): HTMLElement | null {
+  const anterior = eixo === "horizontal" ? "ArrowLeft" : "ArrowUp";
+  const proximo = eixo === "horizontal" ? "ArrowRight" : "ArrowDown";
+  if (![anterior, proximo, "Home", "End"].includes(e.key)) return null;
+
+  const itens = Array.from(e.currentTarget.querySelectorAll<HTMLElement>(seletor)).filter((el) => !el.hasAttribute("disabled"));
+  if (itens.length === 0) return null;
+
+  const atual = itens.indexOf(document.activeElement as HTMLElement);
+  let n = e.key === "Home" ? 0 : e.key === "End" ? itens.length - 1 : atual + (e.key === anterior ? -1 : 1);
+  n = (n + itens.length) % itens.length;
+
+  e.preventDefault();
+  itens[n].focus();
+  return itens[n];
+}

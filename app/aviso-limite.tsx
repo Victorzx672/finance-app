@@ -24,7 +24,7 @@ export function AvisoLimite({
   const percentual = renda > 0 ? (totalGastos / renda) * 100 : 0;
 
   return (
-    <section className={`card limite-aviso limite-aviso--${excedido ? "excedido" : "atencao"}`} role="alert">
+    <section className={`card limite-aviso limite-aviso--${excedido ? "excedido" : "atencao"}`} role="status">
       <div className="limite-icone">
         <Icon size={22}>
           <path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" />

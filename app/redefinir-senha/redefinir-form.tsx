@@ -98,7 +98,7 @@ export default function RedefinirForm({ token }: { token: string }) {
               onChange={setConfirmacao}
             />
 
-            {erro && <p className="auth-msg error">{erro}</p>}
+            {erro && <p className="auth-msg error" role="alert">{erro}</p>}
 
             <button
               type="submit"

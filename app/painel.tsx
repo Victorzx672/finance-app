@@ -802,7 +802,12 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
         alternarTema();
       } else if (/^[1-6]$/.test(e.key)) {
         irParaAba(ABAS[Number(e.key) - 1].id);
-      } else if (aba === "mes" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      } else if (
+        aba === "mes" &&
+        (e.key === "ArrowLeft" || e.key === "ArrowRight") &&
+        // com o foco num botão, aba, link ou campo as setas são desse controle, não trocam o mês
+        !(e.target instanceof Element && e.target.closest("button, a, input, select, textarea, [role], [tabindex]"))
+      ) {
         const novo = somarMes(mesSelecionado, e.key === "ArrowLeft" ? -1 : 1);
         if (anoDe(novo) >= faixaAnos.min && anoDe(novo) <= faixaAnos.max) mudarMes(novo);
       }
@@ -2005,7 +2010,10 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
           <span className="toast-icone">
             {aviso.tipo === "ok" ? <IconeCheck size={16} /> : <IconeAlerta size={16} />}
           </span>
-          <span className="toast-texto">{aviso.texto}</span>
+          <span className="toast-texto">
+            {/* com "Ocultar valores" ligado, o aviso também esconde as quantias */}
+            {ocultar ? aviso.texto.replace(/-?R\$\s?-?[\d.,]+/g, "R$ •••") : aviso.texto}
+          </span>
           <button className="toast-x" onClick={() => setAviso(null)} aria-label="Fechar aviso">
             <IconeX size={14} />
           </button>

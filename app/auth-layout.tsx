@@ -54,9 +54,9 @@ export function AuthLayout({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      <div className="auth-lado">
+      <main className="auth-lado">
         <div className="auth-card">{children}</div>
-      </div>
+      </main>
     </div>
   );
 }

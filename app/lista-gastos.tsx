@@ -299,7 +299,7 @@ export function ListaGastos({
                   <p className="field-hint">Vale para as {gasto.parcela.total} parcelas, em todos os meses.</p>
                 )}
 
-                {erroEdicao && <p className="auth-msg error">{erroEdicao}</p>}
+                {erroEdicao && <p className="auth-msg error" role="alert">{erroEdicao}</p>}
 
                 <div className="edit-actions">
                   <button className="btn btn-primary btn-sm" onClick={() => salvarEdicao(gasto)}>

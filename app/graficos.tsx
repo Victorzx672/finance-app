@@ -22,6 +22,31 @@ import type { LinhaPessoa } from "@/lib/pessoas";
 import type { HistoricoMes } from "./dados";
 import { fmt } from "./ui";
 
+/** Os mesmos números do gráfico, em tabela que só o leitor de tela "vê". */
+function TabelaGrafico({ legenda, colunas, linhas }: { legenda: string; colunas: string[]; linhas: (string | number)[][] }) {
+  return (
+    <table className="so-leitor">
+      <caption>{legenda}</caption>
+      <thead>
+        <tr>
+          {colunas.map((c) => (
+            <th key={c} scope="col">
+              {c}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {linhas.map((l) => (
+          <tr key={String(l[0])}>
+            {l.map((v, i) => (i === 0 ? <th key={i} scope="row">{v}</th> : <td key={i}>{typeof v === "number" ? fmt(v) : v}</td>))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 // O Recharts não entende variáveis CSS nos atributos, então as cores dos eixos
 // e da grade mudam por aqui conforme o tema.
 const tema = (escuro: boolean) => ({
@@ -324,6 +349,13 @@ export function PainelProjecao({
               />
             </AreaChart>
           </ResponsiveContainer>
+          <TabelaGrafico
+            legenda="Projeção do investimento, a cada 12 meses"
+            colunas={["Mês", "Você terá"]}
+            linhas={dados
+              .filter((d, i) => Number(d.mes) % 12 === 0 || i === dados.length - 1)
+              .map((d) => [`Mês ${d.mes}`, d.valor])}
+          />
         </div>
       )}
     </section>
@@ -366,6 +398,11 @@ export function PainelEvolucao({ historico, escuro }: { historico: HistoricoMes[
               <Bar dataKey="Gastos" fill={c.laranja} radius={[6, 6, 0, 0]} maxBarSize={22} />
             </BarChart>
           </ResponsiveContainer>
+          <TabelaGrafico
+            legenda="Renda e gastos por mês"
+            colunas={["Mês", "Renda", "Gastos"]}
+            linhas={dados.map((d) => [d.mes, d.Renda, d.Gastos])}
+          />
         </div>
       )}
     </section>
@@ -437,9 +474,14 @@ export function PainelEvolucaoGuardado({
       <div className="panel-head">
         <h2 className="panel-title">Evolução do total guardado</h2>
         <p className="panel-sub">
-          {serie.length >= 2
-            ? `${variacao >= 0 ? "Cresceu" : "Caiu"} ${fmt(Math.abs(variacao))} desde ${labelCurto(serie[0].mes)}.`
-            : "O total guardado ao fim de cada mês."}
+          {serie.length >= 2 ? (
+            <>
+              {variacao >= 0 ? "Cresceu" : "Caiu"} <span className="valor-oculto">{fmt(Math.abs(variacao))}</span> desde{" "}
+              {labelCurto(serie[0].mes)}.
+            </>
+          ) : (
+            "O total guardado ao fim de cada mês."
+          )}
         </p>
       </div>
 
@@ -468,6 +510,11 @@ export function PainelEvolucaoGuardado({
               />
             </AreaChart>
           </ResponsiveContainer>
+          <TabelaGrafico
+            legenda="Total guardado ao fim de cada mês"
+            colunas={["Mês", "Total guardado"]}
+            linhas={dados.map((d) => [d.mes, d["Total guardado"]])}
+          />
         </div>
       )}
     </section>

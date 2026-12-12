@@ -110,7 +110,7 @@ export function RendasFixas({
                   </div>
                 </div>
 
-                {erroEdicao && <p className="auth-msg error">{erroEdicao}</p>}
+                {erroEdicao && <p className="auth-msg error" role="alert">{erroEdicao}</p>}
 
                 <div className="edit-actions">
                   <button className="btn btn-primary btn-sm" onClick={() => salvarEdicao(r)}>
@@ -188,7 +188,7 @@ export function RendasFixas({
         </button>
       </div>
 
-      {erro && <p className="auth-msg error">{erro}</p>}
+      {erro && <p className="auth-msg error" role="alert">{erro}</p>}
     </div>
   );
 }

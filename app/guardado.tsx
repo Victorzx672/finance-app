@@ -135,7 +135,7 @@ export function CartaoGuardado({
         </button>
       </div>
 
-      {erro && <p className="auth-msg error">{erro}</p>}
+      {erro && <p className="auth-msg error" role="alert">{erro}</p>}
     </section>
   );
 }
@@ -197,7 +197,15 @@ export function AcaoGuardar({
         }
         onClick={() => enviar(investimento)}
       >
-        {diferenca > 0 ? `Guardei ${fmt(diferenca)}` : `Ajustar guardado (${fmt(diferenca)})`}
+        {diferenca > 0 ? (
+          <>
+            Guardei <span className="valor-oculto">{fmt(diferenca)}</span>
+          </>
+        ) : (
+          <>
+            Ajustar guardado (<span className="valor-oculto">{fmt(diferenca)}</span>)
+          </>
+        )}
       </button>
       {!podeGuardar && <span className="field-hint">{travado ? "Mês concluído." : "Salve o mês antes."}</span>}
     </>

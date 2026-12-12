@@ -17,7 +17,10 @@ import {
   IconeSol,
   IconeTeclado,
 } from "./icones";
-import { LogoIcon } from "./ui";
+import { LogoIcon, focarPorSetas } from "./ui";
+
+/** itens do menu do avatar (menuitem e menuitemcheckbox) */
+const ITENS = '[role^="menuitem"]';
 
 export const ABAS = [
   { id: "mes", rotulo: "Este mês", curto: "Mês", Icone: IconeMes },
@@ -142,14 +145,22 @@ export function MenuUsuario({
 }) {
   const [aberto, setAberto] = useState(false);
   const raiz = useRef<HTMLDivElement>(null);
+  const botao = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!aberto) return;
 
+    // ao abrir, o foco vai para o primeiro item (padrão de menu: setas navegam, Esc volta ao avatar)
+    raiz.current?.querySelector<HTMLElement>(ITENS)?.focus();
+
     const fora = (e: PointerEvent) => {
       if (!raiz.current?.contains(e.target as Node)) setAberto(false);
     };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setAberto(false);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      setAberto(false);
+      botao.current?.focus();
+    };
 
     document.addEventListener("pointerdown", fora);
     document.addEventListener("keydown", esc);
@@ -168,6 +179,7 @@ export function MenuUsuario({
   return (
     <div className="menu-usuario" ref={raiz}>
       <button
+        ref={botao}
         className="avatar"
         onClick={() => setAberto((v) => !v)}
         aria-haspopup="menu"
@@ -179,7 +191,15 @@ export function MenuUsuario({
       </button>
 
       {aberto && (
-        <div className="menu" role="menu">
+        <div
+          className="menu"
+          role="menu"
+          aria-label="Menu da conta"
+          onKeyDown={(e) => {
+            if (e.key === "Tab") setAberto(false);
+            else focarPorSetas(e, ITENS, "vertical");
+          }}
+        >
           <div className="menu-cabeca">
             <span className="avatar avatar--grande" aria-hidden="true">
               {iniciais(nome)}

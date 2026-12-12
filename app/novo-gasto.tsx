@@ -250,7 +250,7 @@ export function NovoGasto({
           </div>
         )}
 
-        {erro && <p className="auth-msg error">{erro}</p>}
+        {erro && <p className="auth-msg error" role="alert">{erro}</p>}
 
         <p className="field-hint novo-gasto-nota">
           {comParcelas
@@ -263,7 +263,13 @@ export function NovoGasto({
             Cancelar
           </button>
           <button type="submit" className="btn btn-primary" disabled={enviando}>
-            {enviando ? <span className="btn-spinner" /> : valor > 0 ? `Adicionar ${fmt(valor)}` : "Adicionar"}
+            {enviando ? <span className="btn-spinner" /> : valor > 0 ? (
+              <>
+                Adicionar <span className="valor-oculto">{fmt(valor)}</span>
+              </>
+            ) : (
+              "Adicionar"
+            )}
           </button>
         </div>
       </form>

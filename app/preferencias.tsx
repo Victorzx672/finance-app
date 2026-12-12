@@ -119,7 +119,7 @@ export function PainelPreferencias({
         <button className="btn btn-primary" onClick={salvar}>
           Salvar preferências
         </button>
-        {mensagem && <span className={`auth-msg ${mensagem.tipo}`}>{mensagem.texto}</span>}
+        {mensagem && <span className={`auth-msg ${mensagem.tipo}`} role={mensagem.tipo === "error" ? "alert" : "status"}>{mensagem.texto}</span>}
       </div>
     </div>
   );

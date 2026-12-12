@@ -5,6 +5,7 @@ import { FILTRO_VAZIO, type FiltroGastos } from "@/lib/filtro";
 import { Dinheiro } from "./animacao";
 import { IconeBusca, IconeCalendario, IconeCartao, IconeCarteira } from "./icones";
 import { SelectCategoria } from "./lista-gastos";
+import { focarPorSetas } from "./ui";
 
 export type AbaLancamento = "contas" | "cartao" | "outros";
 
@@ -48,12 +49,18 @@ export function Lancamentos({
         <p className="panel-sub">Contas fixas, compras nos cartões e gastos avulsos.</p>
       </div>
 
-      <div className="lancamentos-abas" role="tablist" aria-label="Lançamentos do mês">
+      <div
+        className="lancamentos-abas"
+        role="tablist"
+        aria-label="Lançamentos do mês"
+        onKeyDown={(e) => focarPorSetas(e, '[role="tab"]', "horizontal")?.click()}
+      >
         {abas.map((a) => (
           <button
             key={a.id}
             role="tab"
             aria-selected={ativa === a.id}
+            tabIndex={ativa === a.id ? 0 : -1}
             className={`lancamento-aba lancamento-aba--${a.id}`}
             onClick={() => setAtiva(a.id)}
           >

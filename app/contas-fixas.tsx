@@ -126,19 +126,23 @@ export function PainelContasFixas({
 
       <div className="expense-form">
         <div className="expense-add-row">
-          <div className="input-wrap">
+          <label className="campo-add">
+            <span className="campo-add-rotulo">Nome da conta</span>
+            <div className="input-wrap">
             <input
               type="text"
               placeholder="Ex.: Aluguel, internet"
-              aria-label="Nome da conta fixa"
               value={nome}
               maxLength={80}
               onChange={(e) => setNome(e.target.value)}
               onKeyDown={aoTeclar}
             />
-          </div>
+            </div>
+          </label>
 
-          <div className="input-wrap short">
+          <label className="campo-add short">
+            <span className="campo-add-rotulo">Valor</span>
+            <div className="input-wrap">
             <span className="input-affix">R$</span>
             <input
               type="number"
@@ -146,27 +150,31 @@ export function PainelContasFixas({
               step="0.01"
               inputMode="decimal"
               placeholder="0,00"
-              aria-label="Valor da conta fixa"
               value={valor || ""}
               onChange={(e) => setValor(numero(e.target.value))}
               onKeyDown={aoTeclar}
             />
-          </div>
+            </div>
+          </label>
 
-          <div className="input-wrap tiny">
+          <label className="campo-add tiny">
+            <span className="campo-add-rotulo">
+              Dia<span className="so-leitor"> do vencimento</span>
+            </span>
+            <div className="input-wrap">
             <input
               type="number"
               min={1}
               max={31}
               inputMode="numeric"
-              placeholder="Dia"
-              aria-label="Dia do vencimento"
+              placeholder="1 a 31"
               title="Dia do vencimento"
               value={dia}
               onChange={(e) => setDia(e.target.value)}
               onKeyDown={aoTeclar}
             />
-          </div>
+            </div>
+          </label>
 
           <SelectCategoria value={categoria} onChange={setCategoria} rotulo="Categoria da conta fixa" />
 
@@ -175,7 +183,7 @@ export function PainelContasFixas({
           </button>
         </div>
 
-        {erro && <p className="auth-msg error">{erro}</p>}
+        {erro && <p className="auth-msg error" role="alert">{erro}</p>}
       </div>
 
       {contas.length === 0 ? (
@@ -242,7 +250,7 @@ export function PainelContasFixas({
                     </div>
 
                     <p className="field-hint">A mudança vale deste mês em diante. Os meses anteriores ficam como estavam.</p>
-                    {erroEdicao && <p className="auth-msg error">{erroEdicao}</p>}
+                    {erroEdicao && <p className="auth-msg error" role="alert">{erroEdicao}</p>}
 
                     <div className="edit-actions">
                       <button className="btn btn-primary btn-sm" onClick={() => salvarEdicao(c)}>

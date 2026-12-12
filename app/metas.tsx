@@ -256,7 +256,7 @@ function CartaoMeta({
         </div>
       )}
 
-      {erro && <p className="auth-msg error">{erro}</p>}
+      {erro && <p className="auth-msg error" role="alert">{erro}</p>}
     </article>
   );
 }
@@ -325,42 +325,48 @@ export function PainelMetas({
 
         <div className="expense-form">
           <div className="expense-add-row">
-            <div className="input-wrap">
-              <input
-                type="text"
-                placeholder="Ex.: Viagem, carro novo"
-                aria-label="Nome da meta"
-                value={nome}
-                maxLength={60}
-                onChange={(e) => setNome(e.target.value)}
-              />
-            </div>
-            <div className="input-wrap short">
-              <span className="input-affix">R$</span>
-              <input
-                type="number"
-                min={0}
-                step="0.01"
-                inputMode="decimal"
-                placeholder="Quero juntar"
-                aria-label="Valor que quer juntar"
-                value={alvo || ""}
-                onChange={(e) => setAlvo(numero(e.target.value))}
-              />
-            </div>
-            <div className="input-wrap short">
-              <span className="input-affix">R$</span>
-              <input
-                type="number"
-                min={0}
-                step="0.01"
-                inputMode="decimal"
-                placeholder="Já tenho"
-                aria-label="Valor já guardado"
-                value={guardado || ""}
-                onChange={(e) => setGuardado(numero(e.target.value))}
-              />
-            </div>
+            <label className="campo-add">
+              <span className="campo-add-rotulo">Nome da meta</span>
+              <div className="input-wrap">
+                <input
+                  type="text"
+                  placeholder="Ex.: Viagem, carro novo"
+                  value={nome}
+                  maxLength={60}
+                  onChange={(e) => setNome(e.target.value)}
+                />
+              </div>
+            </label>
+            <label className="campo-add short">
+              <span className="campo-add-rotulo">Quero juntar</span>
+              <div className="input-wrap">
+                <span className="input-affix">R$</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  inputMode="decimal"
+                  placeholder="0,00"
+                  value={alvo || ""}
+                  onChange={(e) => setAlvo(numero(e.target.value))}
+                />
+              </div>
+            </label>
+            <label className="campo-add short">
+              <span className="campo-add-rotulo">Já tenho</span>
+              <div className="input-wrap">
+                <span className="input-affix">R$</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  inputMode="decimal"
+                  placeholder="0,00"
+                  value={guardado || ""}
+                  onChange={(e) => setGuardado(numero(e.target.value))}
+                />
+              </div>
+            </label>
             <button className="btn btn-primary btn-add" onClick={criar}>
               Criar meta
             </button>
@@ -371,7 +377,7 @@ export function PainelMetas({
             Conta como reserva de emergência
           </label>
 
-          {erro && <p className="auth-msg error">{erro}</p>}
+          {erro && <p className="auth-msg error" role="alert">{erro}</p>}
         </div>
 
         {metas.length === 0 ? (

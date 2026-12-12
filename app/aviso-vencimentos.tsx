@@ -16,7 +16,7 @@ export function AvisoVencimentos({ itens }: { itens: ItemVencimento[] }) {
   const atrasadas = itens.some((i) => i.situacao === "atrasada");
 
   return (
-    <section className={`card limite-aviso limite-aviso--${atrasadas ? "excedido" : "atencao"}`} role="alert">
+    <section className={`card limite-aviso limite-aviso--${atrasadas ? "excedido" : "atencao"}`} role="status">
       <div className="limite-icone">
         <Icon size={22}>
           <circle cx="12" cy="12" r="10" />
