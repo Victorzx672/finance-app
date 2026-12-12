@@ -3,6 +3,7 @@ import {
   mesAnteriorAberto,
   mesEmAndamento,
   pendenciasDoFechamento,
+  avulsasQueViraramFixa,
   devePrepararProximo,
   prepararProximoMes,
   quantasPendencias,
@@ -203,5 +204,46 @@ describe("prepararProximoMes", () => {
 
     expect(temAlgoParaCopiar(prepararProximoMes(vazio, false))).toBe(false);
     expect(temAlgoParaCopiar(prepararProximoMes({ ...vazio, percentualInvestimento: 10 }, true))).toBe(true);
+  });
+});
+
+describe("avulsasQueViraramFixa (Tornar fixa)", () => {
+  const salario = { nome: "Salário", valor: 3000 };
+  const mes = (mesReferencia: string, rendas: { id: number; nome: string; valor: number }[], concluido = false) => ({
+    id: Number(mesReferencia.replace("-", "")),
+    mesReferencia,
+    concluido,
+    rendas,
+  });
+
+  it("tira a avulsa igual dos meses seguintes abertos e recalcula a renda deles", () => {
+    const r = avulsasQueViraramFixa("2026-11", salario, [
+      mes("2026-12", [
+        { id: 1, nome: "Salário", valor: 3000 },
+        { id: 2, nome: "Freela", valor: 200 },
+      ]),
+    ]);
+    expect(r).toEqual([{ financeId: 202612, remover: [1], renda: 200 }]);
+  });
+
+  it("não mexe no próprio mês, em meses anteriores nem em concluídos", () => {
+    const r = avulsasQueViraramFixa("2026-11", salario, [
+      mes("2026-10", [{ id: 1, nome: "Salário", valor: 3000 }]),
+      mes("2026-11", [{ id: 2, nome: "Salário", valor: 3000 }]),
+      mes("2027-01", [{ id: 3, nome: "Salário", valor: 3000 }], true),
+    ]);
+    expect(r).toEqual([]);
+  });
+
+  it("só tira uma por mês e só se nome (sem espaços/maiúsculas) e valor batem", () => {
+    const r = avulsasQueViraramFixa("2026-11", salario, [
+      mes("2026-12", [
+        { id: 1, nome: " salário ", valor: 3000 },
+        { id: 2, nome: "Salário", valor: 3000 },
+        { id: 3, nome: "Salário", valor: 2999 },
+      ]),
+      mes("2027-01", [{ id: 4, nome: "Bico", valor: 3000 }]),
+    ]);
+    expect(r).toEqual([{ financeId: 202612, remover: [1], renda: 5999 }]);
   });
 });

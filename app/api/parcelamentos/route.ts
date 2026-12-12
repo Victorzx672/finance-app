@@ -5,7 +5,7 @@ import { nomeNoMapa } from "@/lib/cartoes";
 import { categoriaValida } from "@/lib/categorias";
 import { erro, idValido, lerJson, naoAutorizado, textoValido as nomeValido, valorPositivo as valorValido } from "@/lib/api";
 import { MAX_NOME_PESSOA } from "@/lib/pessoas";
-import { MAX_PARCELAS, MES_REGEX, numeroDaParcela, somarMes } from "@/lib/parcelas";
+import { MAX_COMPRAS_PARCELADAS, MAX_PARCELAS, MES_REGEX, atingiuLimiteDeCompras, numeroDaParcela, somarMes } from "@/lib/parcelas";
 import { faixaDaCompraParcelada } from "@/lib/meses-travados";
 import { cartoesDoUsuario } from "@/lib/servidor-cartoes";
 import { recusarSeAtingeConcluidos, verificarAlertaLimite } from "@/lib/servidor-mes";
@@ -87,6 +87,15 @@ export async function POST(req: Request) {
   }
 
   const mesInicio = somarMes(mes, -((parcelaAtual as number) - 1));
+  if (!MES_REGEX.test(mesInicio) || !MES_REGEX.test(somarMes(mesInicio, (totalParcelas as number) - 1))) {
+    return erro("As parcelas precisam ficar entre 2000 e 2100.");
+  }
+
+  if (atingiuLimiteDeCompras(await prisma.parcelamento.count({ where: { userId } }))) {
+    return erro(
+      `Limite de ${MAX_COMPRAS_PARCELADAS} compras parceladas atingido. Remova compras já quitadas para cadastrar novas.`
+    );
+  }
 
   // Cadastrar compra já em andamento (ex.: 4/10, comum na importação da fatura) só confere
   // do mês em que é lançada em diante: as parcelas anteriores eram reais e aparecem nos meses

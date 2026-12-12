@@ -1749,6 +1749,13 @@ button { -webkit-user-select: none; user-select: none; }
 .prefs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 14px; }
 .prefs-grid .field { display: flex; flex-direction: column; gap: 6px; }
 
+.zona-perigo { border-color: color-mix(in srgb, var(--red) 45%, var(--border)); }
+.zona-perigo .panel-title { color: var(--red-text); }
+.zona-perigo .panel-body { display: flex; align-items: flex-start; }
+.zona-perigo .panel-body .btn { width: auto; }
+.excluir-conta-form { display: flex; flex-direction: column; gap: 14px; }
+.excluir-conta-form .modal-acoes { margin-top: 6px; }
+
 .prefs-salvar {
   position: sticky;
   bottom: calc(16px + env(safe-area-inset-bottom));

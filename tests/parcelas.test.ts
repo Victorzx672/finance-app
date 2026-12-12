@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MES_REGEX, numeroDaParcela, somarMes } from "@/lib/parcelas";
+import { MAX_COMPRAS_PARCELADAS, MES_REGEX, atingiuLimiteDeCompras, numeroDaParcela, somarMes } from "@/lib/parcelas";
 
 describe("somarMes", () => {
   it("avança e volta meses, atravessando o ano", () => {
@@ -47,5 +47,28 @@ describe("MES_REGEX", () => {
     expect(MES_REGEX.test("2026-00")).toBe(false);
     expect(MES_REGEX.test("26-10")).toBe(false);
     expect(MES_REGEX.test("2026-1")).toBe(false);
+  });
+});
+
+describe("MES_REGEX: só anos de 2000 a 2100", () => {
+  it("aceita as pontas 2000-01 e 2100-12", () => {
+    expect(MES_REGEX.test("2000-01")).toBe(true);
+    expect(MES_REGEX.test("2100-12")).toBe(true);
+    expect(MES_REGEX.test("2099-07")).toBe(true);
+  });
+
+  it("recusa anos fora da faixa (0000-01 viraria -1-12 em somarMes)", () => {
+    expect(MES_REGEX.test("0000-01")).toBe(false);
+    expect(MES_REGEX.test("1999-12")).toBe(false);
+    expect(MES_REGEX.test("2101-01")).toBe(false);
+    expect(MES_REGEX.test("9999-12")).toBe(false);
+  });
+});
+
+describe("limite de compras parceladas por conta", () => {
+  it("é 300: com 299 ainda cabe uma, com 300 não", () => {
+    expect(MAX_COMPRAS_PARCELADAS).toBe(300);
+    expect(atingiuLimiteDeCompras(299)).toBe(false);
+    expect(atingiuLimiteDeCompras(300)).toBe(true);
   });
 });

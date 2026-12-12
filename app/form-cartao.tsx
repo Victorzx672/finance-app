@@ -249,7 +249,7 @@ export function FormCartao({
           {dia("Fecha no dia", fechamento, setFechamento, erroFech, campoFech, "Ex.: 25", "fech")}
           {dia("Vence no dia", vencimento, setVencimento, erroVenc, campoVenc, "Ex.: 5", "venc")}
         </div>
-        <p className="field-hint form-cartao-dica">Os dois dias estão na fatura, no app do banco.</p>
+        <p className="field-hint form-cartao-dica">Os dois dias estão na fatura, no app do banco. Eles servem para os lembretes e a dica de melhor dia de compra; a fatura de cada mês no app soma as compras lançadas naquele mês.</p>
 
         {erroGeral && (
           <p className="auth-msg error" role="alert">

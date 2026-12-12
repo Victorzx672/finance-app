@@ -3,9 +3,10 @@
 import { NOME_APP } from "@/lib/app";
 import { lerErroBloqueio } from "@/lib/tentativas-login";
 import { forcaSenha } from "@/lib/validacao";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
 import { AuthLayout } from "./auth-layout";
+import { AVISO_CONTA_EXCLUIDA } from "./excluir-conta";
 import { InputField, LogoIcon, focarPorSetas } from "./ui";
 
 type Tela = "login" | "cadastro" | "esqueci" | "verifique" | "enviado";
@@ -34,7 +35,13 @@ export default function AuthScreen() {
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [mostrarSenha, setMostrarSenha] = useState(false);
-  const [aviso, setAviso] = useState<Aviso | null>(null);
+  // Conta recém-excluída (a tela só aparece no navegador: a sessão carrega antes)
+  const [aviso, setAviso] = useState<Aviso | null>(() => {
+    if (typeof window === "undefined" || !sessionStorage.getItem(AVISO_CONTA_EXCLUIDA)) return null;
+    return { tipo: "ok", texto: "Sua conta foi excluída e todos os seus dados foram apagados." };
+  });
+  // o aviso aparece uma vez só
+  useEffect(() => sessionStorage.removeItem(AVISO_CONTA_EXCLUIDA), []);
   const [carregando, setCarregando] = useState(false);
   // E-mail (ou usuário) da conta que aguarda confirmação, usado no reenvio
   const [pendente, setPendente] = useState("");

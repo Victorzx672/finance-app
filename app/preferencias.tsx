@@ -4,6 +4,7 @@ import { useState } from "react";
 import { CATEGORIAS } from "@/lib/categorias";
 import { MAX_NOME_PESSOA, MAX_PESSOAS, limparPessoas } from "@/lib/pessoas";
 import type { Preferencias } from "./dados";
+import { ExcluirConta } from "./excluir-conta";
 import { numero } from "./ui";
 
 /** Alertas por e-mail, pessoas, orçamento por categoria e os cartões (gravados à parte). */
@@ -13,6 +14,7 @@ export function PainelPreferencias({
   secaoCartoes,
   atalhosLigados,
   onAtalhos,
+  onContaExcluida,
 }: {
   prefs: Preferencias;
   onSalvar: (novas: Preferencias) => Promise<string | null>;
@@ -21,6 +23,8 @@ export function PainelPreferencias({
   /** atalhos de uma tecla (N, O, T, 1–6, setas): vale só neste aparelho e muda na hora */
   atalhosLigados: boolean;
   onAtalhos: (ligados: boolean) => void;
+  /** a conta acabou de ser excluída: encerrar a sessão */
+  onContaExcluida: () => void;
 }) {
   const [alertaEmail, setAlertaEmail] = useState(prefs.alertaEmail);
   const [lembreteEmail, setLembreteEmail] = useState(prefs.lembreteEmail);
@@ -133,6 +137,8 @@ export function PainelPreferencias({
           </label>
         </div>
       </section>
+
+      <ExcluirConta onExcluida={onContaExcluida} />
 
       <div className="prefs-salvar">
         <button className="btn btn-primary" onClick={salvar}>

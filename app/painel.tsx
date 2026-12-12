@@ -1126,6 +1126,7 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
       nome: fonte.nome.trim(),
       valor: fonte.valor,
       mes: mesSelecionado,
+      deAvulsa: true,
     });
 
     if (falha) {
@@ -1491,6 +1492,7 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
                 onSalvar={salvarPrefs}
                 atalhosLigados={atalhosLigados}
                 onAtalhos={mudarAtalhos}
+                onContaExcluida={onSair}
                 secaoCartoes={
                   cartoes ? (
                     <GestaoCartoes

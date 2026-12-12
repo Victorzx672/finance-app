@@ -114,6 +114,29 @@ export function prepararProximoMes(anterior: BaseDoMes, temRendasFixas: boolean)
 }
 
 /**
+ * "Tornar fixa" uma renda avulsa: nos meses seguintes já preparados (e não concluídos) a
+ * mesma avulsa (nome sem espaços/maiúsculas e valor iguais) sai, uma por mês, senão o
+ * salário contaria duas vezes. Devolve o que tirar de cada mês e a nova soma das avulsas.
+ * O próprio mês fica com a tela (a alteração entra no próximo Salvar).
+ */
+export function avulsasQueViraramFixa(
+  mes: string,
+  fixa: { nome: string; valor: number },
+  meses: { id: number; mesReferencia: string; concluido: boolean; rendas: { id: number; nome: string; valor: number }[] }[]
+) {
+  const nome = fixa.nome.trim().toLowerCase();
+  const valor = arredondar(fixa.valor);
+
+  return meses
+    .filter((m) => m.mesReferencia > mes && !m.concluido)
+    .flatMap((m) => {
+      const igual = m.rendas.find((r) => r.nome.trim().toLowerCase() === nome && arredondar(r.valor) === valor);
+      if (!igual) return [];
+      return [{ financeId: m.id, remover: [igual.id], renda: somar(m.rendas.filter((r) => r !== igual)) }];
+    });
+}
+
+/**
  * Só prepara o mês seguinte se ele é o de hoje ou um futuro. Concluir um mês antigo não
  * inventa dados para o mês seguinte, que também já passou (apareceriam no histórico).
  */

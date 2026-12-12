@@ -1,6 +1,12 @@
-export const MES_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/;
+/** "AAAA-MM" de 2000-01 a 2100-12 (anos fora disso não fazem sentido e "0000-01" quebraria somarMes). */
+export const MES_REGEX = /^(20\d{2}|2100)-(0[1-9]|1[0-2])$/;
 
 export const MAX_PARCELAS = 60;
+
+/** Teto de compras parceladas por conta (protege o banco grátis). */
+export const MAX_COMPRAS_PARCELADAS = 300;
+
+export const atingiuLimiteDeCompras = (quantidade: number) => quantidade >= MAX_COMPRAS_PARCELADAS;
 
 const indice = (mes: string) => {
   const [ano, m] = mes.split("-").map(Number);

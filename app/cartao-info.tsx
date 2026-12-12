@@ -237,7 +237,7 @@ export function CartaoInfo({
               {config?.fechamento && (
                 <span
                   className="fatura-data fatura-data--dica"
-                  title="Compras feitas a partir do dia do fechamento só entram na fatura seguinte: você ganha quase 40 dias para pagar."
+                  title="No banco, compras feitas a partir do dia do fechamento só entram na fatura seguinte: você ganha quase 40 dias para pagar. Aqui no app, a fatura de cada mês soma as compras lançadas naquele mês."
                 >
                   <IconeCheck size={15} />
                   <span>

@@ -1,5 +1,6 @@
 import { getUserIdFromSession } from "@/lib/auth";
 import { arredondar } from "@/lib/calculos";
+import { avulsasQueViraramFixa } from "@/lib/fechamento";
 import { erro, idValido, lerJson, naoAutorizado, textoValido, valorPositivo } from "@/lib/api";
 import { MES_REGEX, somarMes } from "@/lib/parcelas";
 import { prisma } from "@/lib/prisma";
@@ -30,7 +31,10 @@ export async function GET(req: Request) {
   return Response.json({ rendas: todas.filter((r) => contaAtiva(r, mes)) });
 }
 
-/** Cria uma renda fixa que vale do mês informado em diante. */
+/**
+ * Cria uma renda fixa que vale do mês informado em diante. Com `deAvulsa` ("Tornar fixa"),
+ * a mesma renda avulsa sai dos meses seguintes já preparados (senão contaria duas vezes).
+ */
 export async function POST(req: Request) {
   const userId = await getUserIdFromSession();
   if (!userId) return naoAutorizado();
@@ -48,13 +52,28 @@ export async function POST(req: Request) {
   const travado = await recusarSeAtingeConcluidos(userId, faixaDaMudancaDesteMes(null, b.mes as string));
   if (travado) return travado;
 
-  const criada = await prisma.rendaFixa.create({
-    data: {
-      userId,
-      nome: (b.nome as string).trim(),
-      valor: arredondar(b.valor as number),
-      mesInicio: b.mes as string,
-    },
+  const nome = (b.nome as string).trim();
+  const valor = arredondar(b.valor as number);
+  const mes = b.mes as string;
+
+  const criada = await prisma.$transaction(async (tx) => {
+    const nova = await tx.rendaFixa.create({ data: { userId, nome, valor, mesInicio: mes } });
+    if (b.deAvulsa !== true) return nova;
+
+    const seguintes = await tx.financeData.findMany({
+      where: { userId, mesReferencia: { gt: mes }, concluidoEm: null },
+      select: { id: true, mesReferencia: true, concluidoEm: true, rendas: { select: { id: true, nome: true, valor: true } } },
+    });
+    const mudancas = avulsasQueViraramFixa(
+      mes,
+      { nome, valor },
+      seguintes.map((m) => ({ ...m, concluido: m.concluidoEm !== null }))
+    );
+    for (const m of mudancas) {
+      await tx.fonteRenda.deleteMany({ where: { id: { in: m.remover }, financeId: m.financeId } });
+      await tx.financeData.update({ where: { id: m.financeId }, data: { renda: m.renda } });
+    }
+    return nova;
   });
 
   await verificarAlertaLimite(userId, b.mes as string);
