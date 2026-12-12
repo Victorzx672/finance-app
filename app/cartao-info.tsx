@@ -156,7 +156,7 @@ export function CartaoInfo({
   const arquivado = !!config?.arquivado;
 
   return (
-    <div className="fatura">
+    <div className="fatura" style={estiloCartao(foraDaLista ? null : (config?.cor ?? COR_PADRAO))}>
       <div className="fatura-topo">
         <CartaoVisual
           nome={nome}
