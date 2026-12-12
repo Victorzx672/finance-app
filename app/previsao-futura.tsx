@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from "react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { TAXA_MENSAL } from "@/lib/calculos";
+import { TAXA_MENSAL, arredondar } from "@/lib/calculos";
 import { labelCurto, labelMes } from "@/lib/meses";
 import { mesQueAtingeMetas, preverFuturo } from "@/lib/previsao-futura";
 import type { ContaFixaMes, ParcelamentoMes } from "@/lib/resumo-mes";
@@ -97,7 +97,8 @@ export function PainelPrevisao({ mesAtual, escuro }: { mesAtual: string; escuro:
     );
   }
 
-  const dia = diaADia ?? dados.diaADia;
+  // a média vem com várias casas (ex.: 4742,4); arredonda para centavos
+  const dia = diaADia ?? arredondar(dados.diaADia);
   const pctGuardar = Math.min(100, percentual ?? dados.percentual);
   const serie = preverFuturo({ ...dados, inicio: mesAtual, meses, diaADia: dia, percentual: pctGuardar });
   const metas = mesQueAtingeMetas(serie, dados.metas).filter((m) => !m.jaAtingida);
@@ -178,14 +179,14 @@ export function PainelPrevisao({ mesAtual, escuro }: { mesAtual: string; escuro:
                 inputMode="decimal"
                 autoComplete="off"
                 aria-describedby={`${id}-dia-ajuda`}
-                value={dia || ""}
+                value={diaADia === null ? (dia ? dia.toFixed(2) : "") : diaADia || ""}
                 placeholder="0,00"
                 onChange={(e) => setDiaADia(numero(e.target.value))}
               />
             </div>
             <span id={`${id}-dia-ajuda`} className="field-hint">
               {dados.mesesNaMedia > 0
-                ? `Média de variáveis e compras ${dados.mesesNaMedia === 1 ? "do último mês salvo" : `dos últimos ${dados.mesesNaMedia} meses salvos`}.`
+                ? `${diaADia === null ? `${fmt(dia)}: média` : "A média é"} de variáveis e compras ${dados.mesesNaMedia === 1 ? "do último mês salvo" : `dos últimos ${dados.mesesNaMedia} meses salvos`}${diaADia === null ? "" : ` (${fmt(arredondar(dados.diaADia))})`}.`
                 : "Sem mês salvo para tirar a média: digite quanto costuma gastar."}
             </span>
           </div>
