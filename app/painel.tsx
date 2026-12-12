@@ -243,6 +243,12 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
   // cartão escolhido na aba Cartões (null = o padrão) e o último em que se lançou algo
   const [cartaoAba, setCartaoAba] = useState<string | null>(null);
   const [ultimoCartao, setUltimoCartao] = useState(() => lerArmazenado("fluxopay-ultimo-cartao"));
+  // atalhos de uma tecla (desligáveis, WCAG 2.1.4); vale por aparelho
+  const [atalhosLigados, setAtalhosLigados] = useState(() => lerArmazenado("fluxopay-atalhos") !== "desligados");
+  const mudarAtalhos = (ligados: boolean) => {
+    setAtalhosLigados(ligados);
+    gravarArmazenado("fluxopay-atalhos", ligados ? "ligados" : "desligados");
+  };
   // janela de cadastrar (cartao null) ou editar um cartão
   const [formCartao, setFormCartao] = useState<{ cartao: CartaoSalvo | null } | null>(null);
 
@@ -788,6 +794,7 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
 
       // defaultPrevented: a tecla já foi usada (ex.: setas no seletor de cartões não trocam o mês)
       if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || digitando(e.target) || document.querySelector(".modal-fundo")) return;
+      if (!atalhosLigados) return;
 
       const tecla = e.key.toLowerCase();
 
@@ -1391,12 +1398,12 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
   return (
     <div className={`app-shell ${ocultar ? "oculto" : ""} ${alterado ? "com-barra" : ""}`}>
       <BarraLateral aba={aba} onAba={irParaAba}>
-        <div className="sidebar-dica">
+        {atalhosLigados && <div className="sidebar-dica">
           <strong>Dica</strong>
           <p>
             Aperte <kbd>N</kbd> para lançar um gasto e <kbd>?</kbd> para ver todos os atalhos.
           </p>
-        </div>
+        </div>}
       </BarraLateral>
 
       <div className="app-conteudo">
@@ -1482,6 +1489,8 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
               <PainelPreferencias
                 prefs={prefs}
                 onSalvar={salvarPrefs}
+                atalhosLigados={atalhosLigados}
+                onAtalhos={mudarAtalhos}
                 secaoCartoes={
                   cartoes ? (
                     <GestaoCartoes

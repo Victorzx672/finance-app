@@ -11,11 +11,16 @@ export function PainelPreferencias({
   prefs,
   onSalvar,
   secaoCartoes,
+  atalhosLigados,
+  onAtalhos,
 }: {
   prefs: Preferencias;
   onSalvar: (novas: Preferencias) => Promise<string | null>;
   /** cadastro dos cartões, que grava na hora pela rota própria */
   secaoCartoes: React.ReactNode;
+  /** atalhos de uma tecla (N, O, T, 1–6, setas): vale só neste aparelho e muda na hora */
+  atalhosLigados: boolean;
+  onAtalhos: (ligados: boolean) => void;
 }) {
   const [alertaEmail, setAlertaEmail] = useState(prefs.alertaEmail);
   const [lembreteEmail, setLembreteEmail] = useState(prefs.lembreteEmail);
@@ -114,6 +119,20 @@ export function PainelPreferencias({
       </section>
 
       {secaoCartoes}
+
+      <section className="card">
+        <div className="panel-head">
+          <h2 className="panel-title">Teclado</h2>
+          <p className="panel-sub">Vale só neste aparelho e muda na hora.</p>
+        </div>
+
+        <div className="panel-body">
+          <label className="check-row">
+            <input type="checkbox" checked={atalhosLigados} onChange={(e) => onAtalhos(e.target.checked)} />
+            Usar atalhos de uma tecla (N, O, T, 1 a 6 e setas para trocar o mês). Ctrl+S continua salvando.
+          </label>
+        </div>
+      </section>
 
       <div className="prefs-salvar">
         <button className="btn btn-primary" onClick={salvar}>
