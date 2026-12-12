@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { limiteLivre, parcelasFuturas, restanteParcelas, resumoFatura, situacaoFatura } from "@/lib/fatura-cartao";
+import { faturasDoMes, limiteLivre, parcelasFuturas, restanteParcelas, resumoFatura, situacaoFatura } from "@/lib/fatura-cartao";
 
 const compras = [
   { nome: "Mercado", valor: 300 },
@@ -79,5 +79,36 @@ describe("situacaoFatura", () => {
   it("sem vencimento cadastrado ou em outro mês, só informa", () => {
     expect(situacaoFatura({ ...base, vencimento: null }).texto).toBe("Fatura em aberto");
     expect(situacaoFatura({ ...base, ehMesAtual: false }).texto).toBe("Vence dia 25");
+  });
+});
+
+describe("faturasDoMes", () => {
+  const cartao = (nome: string, extra: Record<string, unknown> = {}) => ({
+    nome, limite: null, fechamento: null, vencimento: null, cor: "roxo" as const, ...extra,
+  });
+  const cartoes = [
+    cartao("Inter"),
+    cartao("Nubank", { limite: 5000 }),
+    cartao("Velho", { arquivado: true as const }),
+    cartao("Antigo", { arquivado: true as const }),
+  ];
+  const compras = [
+    { nome: "a", valor: 100, cartao: "Nubank" },
+    { nome: "b", valor: 50.5, cartao: "Nubank" },
+    { nome: "c", valor: 30, cartao: "Velho" },
+    { nome: "d", valor: 20, cartao: "Sumido" },
+    { nome: "e", valor: 999, cartao: null },
+  ];
+
+  it("um item por ativo, mais arquivados e nomes fora da lista com compras", () => {
+    const f = faturasDoMes(cartoes, compras, ["fatura:Nubank"]);
+    expect(f.map((x) => x.nome)).toEqual(["Inter", "Nubank", "Sumido", "Velho"]);
+    expect(f[0].total).toBe(0);
+    expect(f[1]).toMatchObject({ total: 150.5, paga: true });
+    expect(f[1].compras.map((c) => c.nome)).toEqual(["a", "b"]);
+    expect(f[2].config).toBeNull();
+    expect(f[3].config?.arquivado).toBe(true);
+    expect(f[3].paga).toBe(false);
+    expect(f.reduce((a, x) => a + x.total, 0)).toBe(200.5);
   });
 });

@@ -12,8 +12,7 @@ const base: EntradaDicas = {
   assinaturas: [],
   gastosFixos: 1500,
   parcelasDoMes: 0,
-  limiteCartao: null,
-  usadoCartao: 0,
+  cartoes: [],
 };
 
 const ids = (e: EntradaDicas) => gerarDicas(e).map((d) => d.id);
@@ -89,12 +88,21 @@ describe("gerarDicas", () => {
       ...base,
       gastosFixos: 3000,
       parcelasDoMes: 900,
-      limiteCartao: 2000,
-      usadoCartao: 1600,
+      cartoes: [{ nome: "Nubank", limite: 2000, usado: 1600 }],
     });
 
     expect(dicas.map((d) => d.id)).toEqual(expect.arrayContaining(["fixos", "parcelas", "limite-cartao"]));
     expect(dicas.filter((d) => ["fixos", "parcelas", "limite-cartao"].includes(d.id)).every((d) => d.tipo === "atencao")).toBe(true);
+  });
+
+  it("avalia o cartão mais usado em % do limite", () => {
+    const dois = gerarDicas({
+      ...base,
+      cartoes: [{ nome: "Nubank", limite: 5000, usado: 2500 }, { nome: "Inter", limite: 1000, usado: 800 }],
+    }).find((d) => d.id === "limite-cartao");
+    expect(dois?.titulo).toContain("Inter");
+    expect(dois?.texto).toContain("Inter");
+    expect(ids({ ...base, cartoes: [{ nome: "Nubank", limite: 5000, usado: 2500 }] })).not.toContain("limite-cartao");
   });
 
   it("mês no vermelho vira a primeira dica; cortes vêm antes de avisos e do 'tudo certo'", () => {

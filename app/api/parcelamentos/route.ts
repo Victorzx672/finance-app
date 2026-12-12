@@ -1,12 +1,13 @@
 import { prisma } from "@/lib/prisma";
 import { getUserIdFromSession } from "@/lib/auth";
 import { arredondar } from "@/lib/calculos";
-import { cartaoValido } from "@/lib/cartoes";
+import { nomeNoMapa } from "@/lib/cartoes";
 import { categoriaValida } from "@/lib/categorias";
-import { erro, lerJson, naoAutorizado, textoValido as nomeValido, valorPositivo as valorValido } from "@/lib/api";
+import { erro, idValido, lerJson, naoAutorizado, textoValido as nomeValido, valorPositivo as valorValido } from "@/lib/api";
 import { MAX_NOME_PESSOA } from "@/lib/pessoas";
 import { MAX_PARCELAS, MES_REGEX, numeroDaParcela, somarMes } from "@/lib/parcelas";
 import { faixaDaCompraParcelada } from "@/lib/meses-travados";
+import { cartoesDoUsuario } from "@/lib/servidor-cartoes";
 import { recusarSeAtingeConcluidos, verificarAlertaLimite } from "@/lib/servidor-mes";
 
 const pessoaValida = (v: unknown) => v == null || (typeof v === "string" && v.length <= MAX_NOME_PESSOA);
@@ -77,9 +78,13 @@ export async function POST(req: Request) {
   }
 
   if (typeof mes !== "string" || !MES_REGEX.test(mes)) return erro("mes inválido (use AAAA-MM)");
-  if (cartao != null && !cartaoValido(cartao)) return erro("Cartão inválido.");
   if (categoria != null && !categoriaValida(categoria)) return erro("Categoria inválida.");
   if (!pessoaValida(pessoa)) return erro("Pessoa inválida.");
+
+  // Qualquer cartão da lista do usuário, arquivado também (a tela só oferece os ativos)
+  if (cartao != null && !nomeNoMapa(await cartoesDoUsuario(userId), cartao)) {
+    return erro("Cartão não encontrado. Recarregue a página.");
+  }
 
   const mesInicio = somarMes(mes, -((parcelaAtual as number) - 1));
 
@@ -152,8 +157,8 @@ export async function DELETE(req: Request) {
   const userId = await getUserIdFromSession();
   if (!userId) return naoAutorizado();
 
-  const id = Number(new URL(req.url).searchParams.get("id"));
-  if (!Number.isInteger(id) || id <= 0) return erro("id inválido");
+  const id = idValido(new URL(req.url).searchParams.get("id"));
+  if (id === null) return erro("id inválido");
 
   const atual = await prisma.parcelamento.findFirst({ where: { id, userId } });
   if (!atual) return Response.json({ success: true });

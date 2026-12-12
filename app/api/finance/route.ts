@@ -3,11 +3,12 @@ import { prisma } from "@/lib/prisma";
 import { getUserIdFromSession } from "@/lib/auth";
 import { erro, inteiroEntre, lerJson, naoAutorizado, valorNaoNegativo } from "@/lib/api";
 import { arredondar, somar } from "@/lib/calculos";
-import { cartaoValido } from "@/lib/cartoes";
+import { nomeNoMapa } from "@/lib/cartoes";
 import { categoriaValida } from "@/lib/categorias";
 import { MES_REGEX } from "@/lib/parcelas";
 import { versaoConfere, versaoDoMes } from "@/lib/payload-mes";
 import { MAX_NOME_PESSOA } from "@/lib/pessoas";
+import { cartoesDoUsuario } from "@/lib/servidor-cartoes";
 import { verificarAlertaLimite } from "@/lib/servidor-mes";
 
 const MAX_GASTOS = 500;
@@ -15,6 +16,7 @@ const MAX_RENDAS = 20;
 
 const MSG_CONCLUIDO = "Este mês está concluído. Reabra o mês para editar.";
 const MSG_CONFLITO = "Este mês foi alterado em outro aparelho. Recarregue para ver a versão mais nova.";
+const MSG_CARTOES = "Os cartões mudaram em outro aparelho. Recarregue para ver a versão mais nova.";
 
 interface RendaEntrada {
   nome: string;
@@ -51,7 +53,8 @@ const gastoValido = (g: unknown): g is GastoEntrada => {
     x.nome.trim().length > 0 &&
     x.nome.length <= 80 &&
     valorNaoNegativo(x.valor) &&
-    (x.cartao == null || cartaoValido(x.cartao)) &&
+    // o nome é conferido na lista de cartões do usuário depois (veja o POST)
+    (x.cartao == null || typeof x.cartao === "string") &&
     (x.categoria == null || categoriaValida(x.categoria)) &&
     (x.pessoa == null || (typeof x.pessoa === "string" && x.pessoa.length <= MAX_NOME_PESSOA)) &&
     (x.dia == null || inteiroEntre(x.dia, 1, 31))
@@ -107,6 +110,18 @@ export async function POST(req: Request) {
 
   if (!Array.isArray(gastos) || gastos.length > MAX_GASTOS || !gastos.every(gastoValido)) {
     return erro("Gastos inválidos");
+  }
+
+  // Compra num cartão que não está na lista do usuário (arquivado vale): ele foi renomeado ou
+  // excluído em outro aparelho. Vira conflito, e a tela oferece recarregar.
+  const nomesCartoes = new Set((gastos as GastoEntrada[]).flatMap((g) => (g.cartao == null ? [] : [g.cartao])));
+
+  if (nomesCartoes.size > 0) {
+    const mapa = await cartoesDoUsuario(userId);
+
+    if ([...nomesCartoes].some((nome) => !nomeNoMapa(mapa, nome))) {
+      return Response.json({ error: MSG_CARTOES, conflito: true }, { status: 409 });
+    }
   }
 
   // Versão que a tela leu (veja versaoDoMes). Tela antiga, que não manda o campo, não é conferida.

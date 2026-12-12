@@ -3,10 +3,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { arredondar, LIMITE_GASTOS_PERCENT, limiteDeGastos, type StatusLimite } from "@/lib/calculos";
+import type { CorCartao } from "@/lib/cartoes";
 import { labelCurto, labelMes } from "@/lib/meses";
 import { MAX_PARCELAS, somarMes } from "@/lib/parcelas";
 import { MESES_SIMULACAO, simularCompra, valorDaParcela, type BaseMes, type MesSimulado } from "@/lib/simulacao";
 import { reduzMovimento } from "./animacao";
+import { EscolhaCartao } from "./escolha-cartao";
 import { IconeAlerta, IconeCalculadora, IconeCarteira, IconeCheck, IconeSetaBaixo } from "./icones";
 import { Vazio, fmt, numero } from "./ui";
 
@@ -47,12 +49,16 @@ interface Bases {
  */
 export function Simulador({
   mesAtual,
-  cartao,
+  cartoes,
+  cartaoInicial,
   registrar,
   onCadastrarRenda,
 }: {
   mesAtual: string;
-  cartao: string;
+  /** cartões ativos */
+  cartoes: { nome: string; cor: CorCartao }[];
+  /** o último cartão usado (ou o primeiro); null = sem cartão */
+  cartaoInicial: string | null;
   /** grava a compra parcelada (POST /api/parcelamentos); true se deu certo */
   registrar: (corpo: object) => Promise<boolean>;
   /** leva até a renda fixa em "Este mês" */
@@ -65,9 +71,7 @@ export function Simulador({
 
   const [valorTotal, setValorTotal] = useState(0);
   const [parcelasTexto, setParcelasTexto] = useState("1");
-  // Hoje o app tem um cartão só. Com mais cartões, passe a lista aqui: o campo já vira escolha entre eles.
-  const cartoes = [cartao];
-  const [cartaoEscolhido, setCartaoEscolhido] = useState<string | null>(cartao);
+  const [cartaoEscolhido, setCartaoEscolhido] = useState<string | null>(cartaoInicial);
   const [mesEscolhido, setMesEscolhido] = useState(mesAtual);
   const [diaADia, setDiaADia] = useState(0);
   const [nome, setNome] = useState("");
@@ -311,7 +315,20 @@ export function Simulador({
               </select>
             </div>
 
-            <CampoCartao cartoes={cartoes} valor={cartaoEscolhido} onChange={mudar(setCartaoEscolhido)} />
+            <div className="sim-campo--cartao">
+              {cartoes.length > 0 ? (
+                <EscolhaCartao
+                  cartoes={cartoes}
+                  valor={cartaoEscolhido}
+                  onChange={mudar(setCartaoEscolhido)}
+                  rotulo="Cartão"
+                  rotuloSemCartao="Sem cartão"
+                  compacto
+                />
+              ) : (
+                <p className="field-hint">Sem cartão cadastrado: a compra é registrada sem cartão.</p>
+              )}
+            </div>
 
             <div className="field sim-campo--dia">
               <label htmlFor={`${id}-dia`}>
@@ -594,66 +611,6 @@ export function Simulador({
         </section>
       )}
     </div>
-  );
-}
-
-/**
- * Em qual cartão a compra cai (ou em nenhum). Hoje o app tem um cartão; com mais, cada um vira uma
- * opção, e acima de 3 o campo vira uma lista de seleção.
- */
-function CampoCartao({
-  cartoes,
-  valor,
-  onChange,
-}: {
-  cartoes: string[];
-  valor: string | null;
-  onChange: (cartao: string | null) => void;
-}) {
-  const id = useId();
-  const opcoes: { valor: string | null; rotulo: string }[] = [
-    ...cartoes.map((c) => ({ valor: c, rotulo: c })),
-    { valor: null, rotulo: "Sem cartão" },
-  ];
-
-  if (cartoes.length > 3) {
-    return (
-      <div className="field sim-campo--cartao">
-        <label htmlFor={`${id}-cartao`}>Cartão</label>
-        <select
-          id={`${id}-cartao`}
-          className="select-categoria sim-select"
-          value={valor ?? ""}
-          onChange={(e) => onChange(e.target.value || null)}
-        >
-          {opcoes.map((o) => (
-            <option key={o.rotulo} value={o.valor ?? ""}>
-              {o.rotulo}
-            </option>
-          ))}
-        </select>
-      </div>
-    );
-  }
-
-  return (
-    <fieldset className="sim-cartao sim-campo--cartao">
-      <legend className="field-label">Cartão</legend>
-      <div className="segmentos">
-        {opcoes.map((o) => (
-          <label key={o.rotulo} className="segmento">
-            <input
-              type="radio"
-              className="sim-oculto"
-              name={`${id}-cartao`}
-              checked={valor === o.valor}
-              onChange={() => onChange(o.valor)}
-            />
-            {o.rotulo}
-          </label>
-        ))}
-      </div>
-    </fieldset>
   );
 }
 

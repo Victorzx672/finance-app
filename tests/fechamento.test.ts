@@ -92,8 +92,7 @@ describe("pendenciasDoFechamento", () => {
     alterado: false,
     renda: 3000,
     contasPendentes: [],
-    fatura: 0,
-    faturaPaga: true,
+    faturas: [],
     investimento: 200,
     investimentoGuardado: 200,
   };
@@ -105,7 +104,7 @@ describe("pendenciasDoFechamento", () => {
       salvar: false,
       semRenda: false,
       contas: { quantidade: 0, total: 0 },
-      fatura: 0,
+      faturas: [],
       investir: 0,
     });
     expect(quantasPendencias(p)).toBe(0);
@@ -116,23 +115,41 @@ describe("pendenciasDoFechamento", () => {
       ...tudoCerto,
       alterado: true,
       contasPendentes: [{ valor: 120.5 }, { valor: 80 }],
-      fatura: 950.1,
-      faturaPaga: false,
+      faturas: [{ nome: "Nubank", total: 950.1, paga: false }],
       investimentoGuardado: 50,
     });
 
     expect(p.salvar).toBe(true);
     expect(p.contas).toEqual({ quantidade: 2, total: 200.5 });
-    expect(p.fatura).toBe(950.1);
+    expect(p.faturas).toEqual([{ nome: "Nubank", total: 950.1 }]);
     expect(p.investir).toBe(150);
     expect(quantasPendencias(p)).toBe(4);
   });
 
   it("fatura zerada não é pendência, nem guardar mais do que havia para investir", () => {
-    const p = pendenciasDoFechamento({ ...tudoCerto, fatura: 0, faturaPaga: false, investimentoGuardado: 500 });
+    const p = pendenciasDoFechamento({
+      ...tudoCerto,
+      faturas: [{ nome: "Nubank", total: 0, paga: false }],
+      investimentoGuardado: 500,
+    });
 
-    expect(p.fatura).toBe(0);
+    expect(p.faturas).toEqual([]);
     expect(p.investir).toBe(0);
+  });
+
+  it("uma pendência por fatura em aberto com valor", () => {
+    const p = pendenciasDoFechamento({
+      ...tudoCerto,
+      faturas: [
+        { nome: "Nubank", total: 950.1, paga: false },
+        { nome: "Inter", total: 300, paga: false },
+        { nome: "C6", total: 100, paga: true },
+        { nome: "Zero", total: 0, paga: false },
+      ],
+    });
+
+    expect(p.faturas).toEqual([{ nome: "Nubank", total: 950.1 }, { nome: "Inter", total: 300 }]);
+    expect(quantasPendencias(p)).toBe(2);
   });
 
   it("mês sem renda é avisado", () => {

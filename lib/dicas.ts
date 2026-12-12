@@ -31,8 +31,8 @@ export interface EntradaDicas {
   gastosFixos: number;
   /** soma das parcelas que caem neste mês */
   parcelasDoMes: number;
-  limiteCartao: number | null;
-  usadoCartao: number;
+  /** cartões com limite cadastrado e o quanto a fatura do mês já usa */
+  cartoes: { nome: string; limite: number; usado: number }[];
 }
 
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -156,12 +156,16 @@ export function gerarDicas(e: EntradaDicas): Dica[] {
     });
   }
 
-  if (e.limiteCartao && pct(e.usadoCartao, e.limiteCartao) >= 70) {
+  const maisUsado = e.cartoes
+    .filter((c) => c.limite > 0)
+    .reduce<EntradaDicas["cartoes"][number] | null>((m, c) => (!m || c.usado / c.limite > m.usado / m.limite ? c : m), null);
+
+  if (maisUsado && pct(maisUsado.usado, maisUsado.limite) >= 70) {
     dicas.push({
       id: "limite-cartao",
       tipo: "atencao",
-      titulo: "Cartão perto do limite",
-      texto: `A fatura já usa ${pct(e.usadoCartao, e.limiteCartao).toFixed(0)}% do limite de ${brl(e.limiteCartao)}. Manter abaixo de 70% deixa folga para imprevistos e evita pagar a fatura parcial.`,
+      titulo: `Cartão ${maisUsado.nome} perto do limite`,
+      texto: `A fatura do ${maisUsado.nome} já usa ${pct(maisUsado.usado, maisUsado.limite).toFixed(0)}% do limite de ${brl(maisUsado.limite)}. Manter abaixo de 70% deixa folga para imprevistos e evita pagar a fatura parcial.`,
       economia: 0,
     });
   }

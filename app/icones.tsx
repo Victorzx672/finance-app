@@ -200,3 +200,37 @@ export const IconeEscudo = ({ size }: P) => (
     <path d="M9 12l2 2 4-4" />
   </Icon>
 );
+
+export const IconeCartao = ({ size }: P) => (
+  <Icon size={size}>
+    <rect x="2.5" y="5" width="19" height="14" rx="2.5" />
+    <path d="M2.5 9.5h19" />
+    <path d="M6.5 15h3.5" />
+  </Icon>
+);
+
+export const IconeArquivo = ({ size }: P) => (
+  <Icon size={size}>
+    <rect x="2.5" y="3.5" width="19" height="5" rx="1.2" />
+    <path d="M4.5 8.5V19a1.5 1.5 0 001.5 1.5h12a1.5 1.5 0 001.5-1.5V8.5" />
+    <path d="M10 12.5h4" />
+  </Icon>
+);
+
+/** Tirar do arquivo (caixa com seta para cima). */
+export const IconeReativar = ({ size }: P) => (
+  <Icon size={size}>
+    <rect x="2.5" y="3.5" width="19" height="5" rx="1.2" />
+    <path d="M4.5 8.5V19a1.5 1.5 0 001.5 1.5h12a1.5 1.5 0 001.5-1.5V8.5" />
+    <path d="M12 17.5v-6M9.5 14l2.5-2.5 2.5 2.5" />
+  </Icon>
+);
+
+export const IconeLixeira = ({ size }: P) => (
+  <Icon size={size}>
+    <path d="M3.5 6h17" />
+    <path d="M8.5 6V4.5A1.5 1.5 0 0110 3h4a1.5 1.5 0 011.5 1.5V6" />
+    <path d="M18.5 6l-.8 13.1a2 2 0 01-2 1.9H8.3a2 2 0 01-2-1.9L5.5 6" />
+    <path d="M10 10.5v6M14 10.5v6" />
+  </Icon>
+);

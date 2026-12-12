@@ -52,8 +52,8 @@ export interface Pendencias {
   semRenda: boolean;
   /** contas fixas sem marcar como pagas */
   contas: { quantidade: number; total: number };
-  /** valor da fatura do cartão ainda não marcada como paga (0 = nada pendente) */
-  fatura: number;
+  /** faturas dos cartões ainda não marcadas como pagas (só as com valor) */
+  faturas: { nome: string; total: number }[];
   /** quanto do "para investir" ainda não foi somado ao total guardado */
   investir: number;
 }
@@ -63,8 +63,7 @@ export function pendenciasDoFechamento(e: {
   alterado: boolean;
   renda: number;
   contasPendentes: { valor: number }[];
-  fatura: number;
-  faturaPaga: boolean;
+  faturas: { nome: string; total: number; paga: boolean }[];
   investimento: number;
   investimentoGuardado: number;
 }): Pendencias {
@@ -72,13 +71,15 @@ export function pendenciasDoFechamento(e: {
     salvar: e.alterado,
     semRenda: e.renda <= 0,
     contas: { quantidade: e.contasPendentes.length, total: somar(e.contasPendentes) },
-    fatura: e.faturaPaga ? 0 : Math.max(0, arredondar(e.fatura)),
+    faturas: e.faturas
+      .filter((f) => !f.paga && arredondar(f.total) > 0)
+      .map((f) => ({ nome: f.nome, total: arredondar(f.total) })),
     investir: Math.max(0, arredondar(e.investimento - e.investimentoGuardado)),
   };
 }
 
 export const quantasPendencias = (p: Pendencias) =>
-  [p.salvar, p.semRenda, p.contas.quantidade > 0, p.fatura > 0, p.investir > 0].filter(Boolean).length;
+  [p.salvar, p.semRenda, p.contas.quantidade > 0, p.investir > 0].filter(Boolean).length + p.faturas.length;
 
 export interface BaseDoMes {
   /** fontes de renda avulsas do mês, somadas */

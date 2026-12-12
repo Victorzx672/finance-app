@@ -1,16 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import type { CorCartao } from "@/lib/cartoes";
 import { CATEGORIAS, corDaCategoria } from "@/lib/categorias";
 import { labelMes } from "@/lib/meses";
 import { sugerirPeloNome, type CompraConhecida } from "@/lib/sugestao";
+import { EscolhaCartao } from "./escolha-cartao";
 import { Modal } from "./modal";
 import { fmt, numero } from "./ui";
 
-export type DestinoGasto = "cartao" | "outros";
-
 export interface NovoGastoDados {
-  destino: DestinoGasto;
+  /** null = Pix, débito ou dinheiro */
+  cartao: string | null;
   nome: string;
   valor: number;
   categoria: string | null;
@@ -27,7 +28,8 @@ export interface NovoGastoDados {
 export function NovoGasto({
   mes,
   ehMesAtual,
-  cartao,
+  cartoes,
+  cartaoInicial,
   pessoas,
   aprenderDe,
   onFechar,
@@ -37,13 +39,16 @@ export function NovoGasto({
   aprenderDe: CompraConhecida[];
   mes: string;
   ehMesAtual: boolean;
-  cartao: string;
+  /** cartões ativos */
+  cartoes: { nome: string; cor: CorCartao }[];
+  /** o último cartão usado (ou o primeiro); null = sem cartão */
+  cartaoInicial: string | null;
   pessoas: string[];
   onFechar: () => void;
   /** Devolve uma mensagem de erro, ou null se deu certo. */
   onAdicionar: (dados: NovoGastoDados) => Promise<string | null>;
 }) {
-  const [destino, setDestino] = useState<DestinoGasto>("cartao");
+  const [cartao, setCartao] = useState<string | null>(cartaoInicial);
   const [valor, setValor] = useState(0);
   const [nome, setNome] = useState("");
   const [categoria, setCategoria] = useState<string | null>(null);
@@ -58,7 +63,7 @@ export function NovoGasto({
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
 
-  const comParcelas = destino === "cartao" && parcelado;
+  const comParcelas = cartao !== null && parcelado;
   const nAtual = Math.floor(Number(atual)) || 0;
   const nTotal = Math.floor(Number(total)) || 0;
 
@@ -75,7 +80,7 @@ export function NovoGasto({
 
     setEnviando(true);
     const falha = await onAdicionar({
-      destino,
+      cartao,
       nome: nome.trim(),
       valor,
       categoria,
@@ -109,31 +114,20 @@ export function NovoGasto({
           />
         </label>
 
-        <div className="segmentos" role="radiogroup" aria-label="Como pagou">
-          <button
-            type="button"
-            role="radio"
-            aria-checked={destino === "cartao"}
-            className="segmento"
-            onClick={() => setDestino("cartao")}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/nubank-card.png" alt="" width={26} height={17} className="segmento-cartao" />
-            Cartão {cartao}
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={destino === "outros"}
-            className="segmento"
-            onClick={() => {
-              setDestino("outros");
-              setParcelado(false);
+        {cartoes.length > 0 ? (
+          <EscolhaCartao
+            cartoes={cartoes}
+            valor={cartao}
+            onChange={(v) => {
+              setCartao(v);
+              if (v === null) setParcelado(false);
             }}
-          >
-            Pix, débito ou dinheiro
-          </button>
-        </div>
+            rotulo="Como pagou"
+            rotuloSemCartao="Pix, débito ou dinheiro"
+          />
+        ) : (
+          <p className="field-hint">Sem cartão cadastrado. Cadastre em Este mês → Cartões.</p>
+        )}
 
         <div className="input-wrap">
           <input
@@ -216,7 +210,7 @@ export function NovoGasto({
             </label>
           )}
 
-          {destino === "cartao" && (
+          {cartao !== null && (
             <label className="check-row">
               <input type="checkbox" checked={parcelado} onChange={(e) => setParcelado(e.target.checked)} />
               Compra parcelada

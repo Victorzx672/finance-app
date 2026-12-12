@@ -3,11 +3,28 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { IconeX } from "./icones";
 
-let abertos = 0; // janelas abertas ao mesmo tempo (a rolagem da página só volta quando fecham todas)
+// Janelas abertas, da mais antiga à de cima. Só a de cima responde ao Esc e prende o Tab;
+// a rolagem da página só volta quando fecham todas.
+const pilha: HTMLElement[] = [];
+
+const FOCAVEIS =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** O que o Tab alcança dentro da janela, na ordem: visíveis e, nos rádios, só o marcado do grupo. */
+function focaveis(caixa: HTMLElement) {
+  return [...caixa.querySelectorAll<HTMLElement>(FOCAVEIS)].filter((el) => {
+    if (el.tabIndex < 0 || el.getClientRects().length === 0) return false;
+    if (el instanceof HTMLInputElement && el.type === "radio" && !el.checked && el.name) {
+      const grupo = caixa.querySelectorAll<HTMLInputElement>(`input[type="radio"][name="${CSS.escape(el.name)}"]`);
+      return ![...grupo].some((r) => r.checked) && grupo[0] === el;
+    }
+    return true;
+  });
+}
 
 /**
- * Janela por cima da página: fecha com Esc, clique fora ou no X, trava a rolagem do fundo
- * e devolve o foco para onde estava. No celular, `folha` vira uma gaveta que sobe de baixo.
+ * Janela por cima da página: fecha com Esc, clique fora ou no X, trava a rolagem do fundo,
+ * prende o foco dentro dela (Tab e Shift+Tab dão a volta) e devolve o foco para onde estava. No celular, `folha` vira uma gaveta que sobe de baixo.
  */
 export function Modal({
   titulo,
@@ -33,27 +50,66 @@ export function Modal({
   });
 
   useEffect(() => {
+    const el = caixa.current;
+    if (!el) return;
     const anterior = document.activeElement as HTMLElement | null;
     const alvo =
-      caixa.current?.querySelector<HTMLElement>("[data-autofocus]") ??
-      caixa.current?.querySelector<HTMLElement>("input, select, textarea, button:not(.modal-x)");
-    alvo?.focus({ preventScroll: true });
+      el.querySelector<HTMLElement>("[data-autofocus]") ??
+      el.querySelector<HTMLElement>("input, select, textarea, button:not(.modal-x)") ??
+      el;
+    alvo.focus({ preventScroll: true });
+
+    const noTopo = () => pilha[pilha.length - 1] === el;
 
     const aoTeclar = (e: KeyboardEvent) => {
+      if (!noTopo()) return;
+
       if (e.key === "Escape") {
         e.stopPropagation();
         fechar.current();
+        return;
+      }
+
+      if (e.key !== "Tab") return;
+      const lista = focaveis(el);
+      if (lista.length === 0) {
+        e.preventDefault();
+        el.focus({ preventScroll: true });
+        return;
+      }
+
+      const primeiro = lista[0];
+      const ultimo = lista[lista.length - 1];
+      const ativo = document.activeElement;
+      const fora = !el.contains(ativo) || ativo === el;
+
+      if (e.shiftKey && (fora || ativo === primeiro)) {
+        e.preventDefault();
+        ultimo.focus();
+      } else if (!e.shiftKey && (fora || ativo === ultimo)) {
+        e.preventDefault();
+        primeiro.focus();
       }
     };
 
-    abertos++;
+    // foco que escapou (clique em algo que some, script...) volta para a janela de cima
+    const aoFocar = (e: FocusEvent) => {
+      if (noTopo() && e.target instanceof Node && !el.contains(e.target)) {
+        (focaveis(el)[0] ?? el).focus({ preventScroll: true });
+      }
+    };
+
+    pilha.push(el);
     document.body.classList.add("sem-rolagem");
     document.addEventListener("keydown", aoTeclar);
+    document.addEventListener("focusin", aoFocar);
 
     return () => {
       document.removeEventListener("keydown", aoTeclar);
-      if (--abertos === 0) document.body.classList.remove("sem-rolagem");
-      anterior?.focus?.({ preventScroll: true });
+      document.removeEventListener("focusin", aoFocar);
+      pilha.splice(pilha.indexOf(el), 1);
+      if (pilha.length === 0) document.body.classList.remove("sem-rolagem");
+      if (anterior?.isConnected) anterior.focus({ preventScroll: true });
     };
   }, []);
 
@@ -64,6 +120,7 @@ export function Modal({
         className={`modal ${larga ? "modal--larga" : ""} ${folha ? "modal--folha" : ""}`}
         role="dialog"
         aria-modal="true"
+        tabIndex={-1}
         aria-labelledby={`${id}-titulo`}
         onClick={(e) => e.stopPropagation()}
       >

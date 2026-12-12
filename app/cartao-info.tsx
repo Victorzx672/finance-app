@@ -2,13 +2,14 @@
 
 import { useRef } from "react";
 import { agruparPorCategoria } from "@/lib/calculos";
-import type { ConfigCartao } from "@/lib/cartoes";
+import { COR_PADRAO, type ConfigCartao, type CorCartao } from "@/lib/cartoes";
 import { SEM_CATEGORIA, corDaCategoria } from "@/lib/categorias";
 import { limiteLivre, parcelasFuturas, restanteParcelas, resumoFatura, situacaoFatura } from "@/lib/fatura-cartao";
 import { labelCurto, labelMes } from "@/lib/meses";
 import { somarMes } from "@/lib/parcelas";
 import { Dinheiro, reduzMovimento } from "./animacao";
-import { IconeAjustes, IconeCalendario, IconeCheck, IconeRelogio } from "./icones";
+import { IconeAjustes, IconeCalendario, IconeCheck, IconeLapis, IconeRelogio } from "./icones";
+import { SeloArquivado, estiloCartao } from "./mini-cartao";
 import { fmt, type Gasto } from "./ui";
 
 /** Quantas categorias aparecem na legenda da fatura (o resto vira "Outras"). */
@@ -21,12 +22,17 @@ function CartaoVisual({
   total,
   fechamento,
   vencimento,
+  cor,
+  arquivado,
 }: {
   nome: string;
   mes: string;
   total: number;
   fechamento: number | null;
   vencimento: number | null;
+  /** null = nome fora da lista (cinza) */
+  cor: CorCartao | null;
+  arquivado: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
 
@@ -51,10 +57,21 @@ function CartaoVisual({
   };
 
   return (
-    <div className="cartao-visual" ref={ref} onPointerMove={mover} onPointerLeave={soltar} aria-hidden="true">
+    <div
+      className={`cartao-visual${arquivado ? " cartao-visual--arquivado" : ""}`}
+      style={estiloCartao(cor)}
+      ref={ref}
+      onPointerMove={mover}
+      onPointerLeave={soltar}
+      aria-hidden="true"
+    >
       <div className="cartao-visual-topo">
         <span className="cartao-visual-marca">{nome}</span>
-        <span className="cartao-visual-tipo">Crédito</span>
+        {arquivado ? (
+          <span className="cartao-visual-selo">Arquivado</span>
+        ) : (
+          <span className="cartao-visual-tipo">Crédito</span>
+        )}
       </div>
 
       <div className="cartao-visual-chip-linha">
@@ -76,10 +93,6 @@ function CartaoVisual({
           {fechamento && `Fecha ${String(fechamento).padStart(2, "0")}`}
           {fechamento && vencimento && " · "}
           {vencimento && `Vence ${String(vencimento).padStart(2, "0")}`}
-        </span>
-        <span className="cartao-visual-bandeira">
-          <i />
-          <i />
         </span>
       </div>
     </div>
@@ -104,7 +117,8 @@ export function CartaoInfo({
 }: {
   nome: string;
   mes: string;
-  config: ConfigCartao | undefined;
+  /** sem cor = roxo; null = nome fora da lista (cinza) */
+  config?: (ConfigCartao & { cor?: CorCartao; arquivado?: true }) | null;
   /** compras do cartão neste mês (à vista e parcelas) */
   compras: Gasto[];
   ehMesAtual: boolean;
@@ -113,8 +127,8 @@ export function CartaoInfo({
   categoriaFiltrada: string;
   onPagar: (pago: boolean) => void;
   onFiltrarCategoria: (categoria: string) => void;
-  /** leva às Preferências para cadastrar limite e datas */
-  onConfigurar: () => void;
+  /** abre o cadastro do cartão; ausente = esconde "Cadastrar limite..." e "Editar cartão" */
+  onConfigurar?: () => void;
 }) {
   const resumo = resumoFatura(compras);
   const proximas = parcelasFuturas(compras, 3);
@@ -138,6 +152,8 @@ export function CartaoInfo({
   const resto = categorias.slice(MAX_CATEGORIAS).reduce((acc, c) => acc + c.valor, 0);
   const maiorProxima = Math.max(...proximas.map((p) => p.valor), 1);
   const configurado = !!(config?.limite || config?.fechamento || config?.vencimento);
+  const foraDaLista = config === null;
+  const arquivado = !!config?.arquivado;
 
   return (
     <div className="fatura">
@@ -148,6 +164,8 @@ export function CartaoInfo({
           total={resumo.total}
           fechamento={config?.fechamento ?? null}
           vencimento={config?.vencimento ?? null}
+          cor={foraDaLista ? null : (config?.cor ?? COR_PADRAO)}
+          arquivado={arquivado}
         />
 
         <div className="fatura-info">
@@ -155,6 +173,13 @@ export function CartaoInfo({
             {situacao.tipo === "paga" ? <IconeCheck size={14} /> : <IconeRelogio size={14} />}
             {situacao.texto}
           </span>
+
+          {arquivado && (
+            <div className="fatura-aviso-cartao">
+              <SeloArquivado />
+              <p className="fatura-dica">Fica fora das novas compras e dos lembretes. Para usar de novo, reative em Preferências.</p>
+            </div>
+          )}
 
           {limite ? (
             <div className="fatura-limite">
@@ -182,6 +207,11 @@ export function CartaoInfo({
                 </li>
               </ul>
             </div>
+          ) : foraDaLista ? (
+            <p className="fatura-dica">
+              Estas compras estão num cartão que não está mais na sua lista. Para ver limite e datas, cadastre um cartão
+              chamado “{nome}”.
+            </p>
           ) : (
             <p className="fatura-dica">Informe o limite do cartão para ver quanto ainda dá para usar.</p>
           )}
@@ -215,12 +245,20 @@ export function CartaoInfo({
                   </span>
                 </span>
               )}
+              {onConfigurar && (
+                <button type="button" className="link-btn fatura-editar" onClick={onConfigurar}>
+                  <IconeLapis size={14} />
+                  Editar cartão
+                </button>
+              )}
             </div>
           ) : (
-            <button className="btn btn-outline btn-sm fatura-configurar" onClick={onConfigurar}>
-              <IconeAjustes size={16} />
-              Cadastrar limite, fechamento e vencimento
-            </button>
+            onConfigurar && (
+              <button type="button" className="btn btn-outline btn-sm fatura-configurar" onClick={onConfigurar}>
+                <IconeAjustes size={16} />
+                Cadastrar limite, fechamento e vencimento
+              </button>
+            )
           )}
 
           {resumo.total > 0 && (

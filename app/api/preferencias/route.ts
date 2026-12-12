@@ -1,10 +1,11 @@
 import { getUserIdFromSession } from "@/lib/auth";
 import { arredondar } from "@/lib/calculos";
-import { erro, inteiroEntre, lerJson, naoAutorizado, valorNaoNegativo } from "@/lib/api";
-import { cartaoValido, type ConfigCartao } from "@/lib/cartoes";
+import { erro, lerJson, naoAutorizado, valorNaoNegativo } from "@/lib/api";
+import { lerCartoes, mesclarConfigAntiga } from "@/lib/cartoes";
 import { categoriaValida } from "@/lib/categorias";
 import { limparPessoas } from "@/lib/pessoas";
 import { prisma } from "@/lib/prisma";
+import { comCartoes } from "@/lib/servidor-cartoes";
 
 
 const ehObjeto = (v: unknown): v is Record<string, unknown> =>
@@ -17,24 +18,6 @@ function lerOrcamentos(bruto: unknown) {
   if (ehObjeto(bruto)) {
     for (const [categoria, limite] of Object.entries(bruto)) {
       if (categoriaValida(categoria) && valorNaoNegativo(limite) && limite > 0) saida[categoria] = limite;
-    }
-  }
-
-  return saida;
-}
-
-function lerCartoes(bruto: unknown) {
-  const saida: Record<string, ConfigCartao> = {};
-
-  if (ehObjeto(bruto)) {
-    for (const [nome, c] of Object.entries(bruto)) {
-      if (!cartaoValido(nome) || !ehObjeto(c)) continue;
-
-      saida[nome] = {
-        limite: valorNaoNegativo(c.limite) && c.limite > 0 ? c.limite : null,
-        fechamento: inteiroEntre(c.fechamento, 1, 31) ? c.fechamento : null,
-        vencimento: inteiroEntre(c.vencimento, 1, 31) ? c.vencimento : null,
-      };
     }
   }
 
@@ -57,11 +40,15 @@ export async function GET() {
     lembreteEmail: user.lembreteEmail,
     pessoas: limparPessoas(user.pessoas),
     orcamentos: lerOrcamentos(user.orcamentos),
+    // Só para apps antigos, que ainda leem daqui; a lista de cartões agora é a de /api/cartoes
     cartoes: lerCartoes(user.cartoes),
   });
 }
 
-/** Atualiza só o que vier no corpo: alertaEmail, orcamentos (substitui todos) e/ou cartoes. */
+/**
+ * Atualiza só o que vier no corpo: alertaEmail, lembreteEmail, pessoas, orcamentos (substitui todos)
+ * e/ou cartoes (app antigo: só mescla limite e datas dos cartões que existem, veja mesclarConfigAntiga).
+ */
 export async function PUT(req: Request) {
   const userId = await getUserIdFromSession();
   if (!userId) return naoAutorizado();
@@ -74,7 +61,6 @@ export async function PUT(req: Request) {
     lembreteEmail?: boolean;
     pessoas?: string[];
     orcamentos?: Record<string, number>;
-    cartoes?: Record<string, ConfigCartao>;
   } = {};
 
   if (b.alertaEmail !== undefined) {
@@ -107,26 +93,16 @@ export async function PUT(req: Request) {
   }
 
   if (b.cartoes !== undefined) {
-    if (!ehObjeto(b.cartoes)) return erro("cartoes inválido");
+    // Linha do usuário travada: o mapa lido é o mesmo que é gravado, sem perder cartão criado ao mesmo tempo
+    const recusa = await comCartoes(userId, async (tx, mapa) => {
+      const r = mesclarConfigAntiga(mapa, b.cartoes);
+      if ("erro" in r) return r;
 
-    const cartoes: Record<string, ConfigCartao> = {};
+      await tx.user.update({ where: { id: userId }, data: { ...dados, cartoes: r.mapa } });
+      return null;
+    });
 
-    for (const [nome, c] of Object.entries(b.cartoes)) {
-      if (!cartaoValido(nome)) return erro(`Cartão inválido: ${nome}`);
-      if (!ehObjeto(c)) return erro(`Dados inválidos para ${nome}`);
-
-      if (c.limite != null && !(valorNaoNegativo(c.limite))) return erro("Limite do cartão inválido");
-      if (c.fechamento != null && !inteiroEntre(c.fechamento, 1, 31)) return erro("Dia de fechamento inválido (1 a 31)");
-      if (c.vencimento != null && !inteiroEntre(c.vencimento, 1, 31)) return erro("Dia de vencimento inválido (1 a 31)");
-
-      cartoes[nome] = {
-        limite: typeof c.limite === "number" && c.limite > 0 ? arredondar(c.limite) : null,
-        fechamento: (c.fechamento as number | null | undefined) ?? null,
-        vencimento: (c.vencimento as number | null | undefined) ?? null,
-      };
-    }
-
-    dados.cartoes = cartoes;
+    return recusa ? erro(recusa.erro, recusa.status) : Response.json({ success: true });
   }
 
   await prisma.user.update({ where: { id: userId }, data: dados });

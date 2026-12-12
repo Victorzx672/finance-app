@@ -166,7 +166,7 @@ export function JanelaFechamento({
   investimento,
   investimentoGuardado,
   quantidadeContas,
-  cartao,
+  faturas,
   atual,
   podeGuardar,
   onSalvar,
@@ -184,14 +184,15 @@ export function JanelaFechamento({
   investimento: number;
   investimentoGuardado: number;
   quantidadeContas: number;
-  cartao: { nome: string; total: number };
+  /** faturas dos cartões com compras no mês */
+  faturas: { nome: string; total: number; paga: boolean }[];
   /** valores do mês como estão agora (para mostrar o que será copiado) */
   atual: BaseDoMes;
   /** o "Guardar" só funciona com o mês salvo */
   podeGuardar: boolean;
   onSalvar: () => Promise<unknown>;
   onPagarContas: () => Promise<unknown>;
-  onPagarFatura: () => Promise<unknown>;
+  onPagarFatura: (nome: string) => Promise<unknown>;
   onGuardar: (valor: number) => Promise<unknown>;
   /** devolve uma mensagem de erro, ou null se concluiu */
   onConcluir: () => Promise<string | null>;
@@ -376,25 +377,27 @@ export function JanelaFechamento({
               />
             ))}
 
-          {cartao.total > 0 &&
-            (pendencias.fatura === 0 ? (
-              <Checagem ok titulo={`Fatura do ${cartao.nome} paga`} detalhe="Marcada como paga neste mês." />
+          {faturas.map((f) =>
+            f.paga ? (
+              <Checagem key={f.nome} ok titulo={`Fatura do ${f.nome} paga`} detalhe="Marcada como paga neste mês." />
             ) : (
               <Checagem
+                key={f.nome}
                 ok={false}
-                titulo={`Fatura do ${cartao.nome} em aberto`}
-                detalhe={<span className="fech-valor">{fmt(pendencias.fatura)}</span>}
+                titulo={`Fatura do ${f.nome} em aberto`}
+                detalhe={<span className="fech-valor">{fmt(f.total)}</span>}
                 acao={
                   <button
                     className="btn btn-outline btn-sm"
                     disabled={!!ocupado}
-                    onClick={() => agir("fatura", onPagarFatura)}
+                    onClick={() => agir(`fatura:${f.nome}`, () => onPagarFatura(f.nome))}
                   >
-                    {ocupado === "fatura" ? "Marcando..." : "Marcar como paga"}
+                    {ocupado === `fatura:${f.nome}` ? "Marcando..." : "Marcar como paga"}
                   </button>
                 }
               />
-            ))}
+            )
+          )}
 
           {(investimento > 0 || investimentoGuardado > 0) &&
             (pendencias.investir === 0 ? (
@@ -440,7 +443,7 @@ export function JanelaFechamento({
             />
           )}
 
-          {pendentes === 0 && quantidadeContas === 0 && cartao.total === 0 && investimento === 0 && (
+          {pendentes === 0 && quantidadeContas === 0 && faturas.length === 0 && investimento === 0 && (
             <Checagem ok titulo="Nada pendente" detalhe="Pode concluir quando quiser." />
           )}
         </ul>

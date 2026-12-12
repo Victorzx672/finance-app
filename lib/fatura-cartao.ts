@@ -1,4 +1,5 @@
 import { arredondar } from "@/lib/calculos";
+import type { CartaoSalvo, DadosCartao } from "@/lib/cartoes";
 import { diasAteVencimento, textoVencimento } from "@/lib/vencimentos";
 
 // Contas do painel da fatura do cartão (aba Cartão dos lançamentos).
@@ -78,4 +79,54 @@ export function situacaoFatura(a: {
   if (dias === 0) return { tipo: "hoje", texto };
   if (dias <= 3) return { tipo: "em-breve", texto };
   return { tipo: "aberta", texto };
+}
+
+export interface FaturaDoMes<T> {
+  nome: string;
+  /** null = nome fora da lista (cartão renomeado ou excluído em outro aparelho) */
+  config: DadosCartao | null;
+  compras: T[];
+  total: number;
+  paga: boolean;
+}
+
+/**
+ * Fatura de cada cartão no mês: um item por cartão ativo (mesmo sem compras), mais arquivados e
+ * nomes fora da lista que tenham compras, para o total nunca esconder nada. Ordem alfabética.
+ */
+export function faturasDoMes<T extends { cartao?: string | null; valor: number }>(
+  cartoes: CartaoSalvo[],
+  compras: T[],
+  pagos: string[]
+): FaturaDoMes<T>[] {
+  const porNome = new Map<string, T[]>();
+  for (const c of compras) {
+    if (c.cartao == null) continue;
+    porNome.set(c.cartao, [...(porNome.get(c.cartao) ?? []), c]);
+  }
+
+  const nomes = new Set([...cartoes.filter((c) => !c.arquivado).map((c) => c.nome), ...porNome.keys()]);
+
+  return [...nomes]
+    .map((nome) => {
+      const salvo = cartoes.find((c) => c.nome === nome);
+      const doCartao = porNome.get(nome) ?? [];
+      const config: DadosCartao | null = salvo
+        ? {
+            limite: salvo.limite,
+            fechamento: salvo.fechamento,
+            vencimento: salvo.vencimento,
+            cor: salvo.cor,
+            ...(salvo.arquivado ? { arquivado: true as const } : {}),
+          }
+        : null;
+      return {
+        nome,
+        config,
+        compras: doCartao,
+        total: arredondar(doCartao.reduce((a, c) => a + c.valor, 0)),
+        paga: pagos.includes(`fatura:${nome}`),
+      };
+    })
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" }) || a.nome.localeCompare(b.nome, "pt-BR"));
 }

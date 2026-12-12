@@ -9,7 +9,9 @@ import {
   passouDoLimite,
   somar,
 } from "@/lib/calculos";
+import { MAX_CARTOES, cartaoPadrao, cartoesAtivos, proximaCor, type CartaoSalvo } from "@/lib/cartoes";
 import { serieGuardado, type SaldoMes } from "@/lib/evolucao-guardado";
+import { faturasDoMes } from "@/lib/fatura-cartao";
 import {
   mesAnteriorAberto,
   mesEmAndamento,
@@ -46,6 +48,7 @@ import { PainelComparacao } from "./comparacao";
 import { PainelContasFixas, type EdicaoConta } from "./contas-fixas";
 import {
   PREFERENCIAS_PADRAO,
+  buscarCartoes,
   buscarContas,
   buscarFinanca,
   buscarGastosDoMes,
@@ -63,6 +66,8 @@ import {
   type RendaFixaItem,
 } from "./dados";
 import { FontesRenda, novaFonte, type FonteRenda } from "./fontes-renda";
+import { FormCartao, type DadosFormCartao } from "./form-cartao";
+import { GestaoCartoes } from "./gestao-cartoes";
 import { PainelCategorias, PainelEvolucao, PainelEvolucaoGuardado, PainelPessoas, PainelProjecao } from "./graficos";
 import { PainelDicas } from "./dicas";
 import { AvisoMesAberto, JanelaFechamento, StatusMes, nomeDoMes } from "./fechar-mes";
@@ -87,6 +92,7 @@ import { Kpi } from "./kpi";
 import { Lancamentos } from "./lancamentos";
 import { ListaGastos, type EdicaoGasto } from "./lista-gastos";
 import { CartaoLimite } from "./medidor";
+import { MiniCartao } from "./mini-cartao";
 import { Modal, useConfirmacao } from "./modal";
 import { PainelMetas, type DadosMeta } from "./metas";
 import { ABAS, BarraInferior, BarraLateral, Marca, MenuUsuario, type Aba } from "./navegacao";
@@ -94,11 +100,10 @@ import { NovoGasto, type NovoGastoDados } from "./novo-gasto";
 import { PainelPreferencias } from "./preferencias";
 import { RendasFixas, type EdicaoRendaFixa } from "./rendas-fixas";
 import { PainelAno } from "./resumo-ano";
+import { SeletorCartoes } from "./seletor-cartoes";
 import { SeletorMes } from "./seletor-mes";
 import { Simulador } from "./simulador";
-import { InputField, fmt, numero, type Gasto } from "./ui";
-
-const CARTAO = "Nubank";
+import { InputField, Vazio, fmt, numero, type Gasto } from "./ui";
 
 /** De quanto em quanto tempo o app confere se o dia virou (o PWA pode ficar dias aberto). */
 const CONFERIR_DIA_MS = 60_000;
@@ -141,7 +146,7 @@ const SUBTITULO_ABA: Record<Exclude<Aba, "mes">, string> = {
   metas: "Quanto você já guardou e o que falta para cada objetivo.",
   ano: "Como foi o ano, mês a mês.",
   dicas: "Onde dá para gastar menos e como guardar com segurança.",
-  prefs: "Avisos, pessoas, orçamentos e dados do cartão.",
+  prefs: "Avisos, pessoas, orçamentos e cartões.",
   simular: "Veja quanto uma compra comprometeria da sua renda, mês a mês.",
 };
 
@@ -233,6 +238,13 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
   const [investGuardado, setInvestGuardado] = useState(0); // do "para investir" deste mês, quanto já foi guardado
   const [prefs, setPrefs] = useState<Preferencias>(PREFERENCIAS_PADRAO);
   const [prefsCarregadas, setPrefsCarregadas] = useState(false);
+  // Cartões (ativos e arquivados). null = ainda carregando
+  const [cartoes, setCartoes] = useState<CartaoSalvo[] | null>(null);
+  // cartão escolhido na aba Cartões (null = o padrão) e o último em que se lançou algo
+  const [cartaoAba, setCartaoAba] = useState<string | null>(null);
+  const [ultimoCartao, setUltimoCartao] = useState(() => lerArmazenado("fluxopay-ultimo-cartao"));
+  // janela de cadastrar (cartao null) ou editar um cartão
+  const [formCartao, setFormCartao] = useState<{ cartao: CartaoSalvo | null } | null>(null);
 
   // Tela
   const [aba, setAba] = useState<Aba>("mes");
@@ -263,8 +275,15 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
   // Parcelas vêm da API (não entram no salvamento do mês) e se juntam aos gastos do mês
   const todosGastos = [...gastos, ...parcelas];
   const gastosAvulsos = todosGastos.filter((g) => !g.cartao);
-  const gastosNubank = todosGastos.filter((g) => g.cartao === CARTAO);
-  const totalNubank = somar(gastosNubank);
+  const faturas = faturasDoMes(cartoes ?? [], todosGastos, pagos);
+  const totalCartoes = somar(faturas.map((f) => ({ valor: f.total })));
+  const ativos = cartoesAtivos(cartoes ?? []);
+  const cartaoInicial = cartaoPadrao(ativos, ultimoCartao);
+  const faturaAba =
+    faturas.find((f) => f.nome === cartaoAba) ?? faturas.find((f) => f.nome === cartaoInicial) ?? faturas[0] ?? null;
+  const comCompras = faturas.filter((f) => f.total > 0);
+  const maiorFatura = comCompras.reduce<(typeof faturas)[number] | null>((m, f) => (!m || f.total > m.total ? f : m), null);
+  const podeAdicionarCartao = cartoes !== null && cartoes.length < MAX_CARTOES;
 
   const principal = metaPrincipal(metas);
   const faltaMeta = principal ? faltaParaMeta(principal) : 0;
@@ -301,16 +320,13 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
   const contasPendentes = contas.filter((c) => !pagos.includes(`conta:${c.id}`));
   const totalAPagar = somar(contasPendentes);
 
-  const configCartao = prefs.cartoes[CARTAO];
-  const faturaPaga = pagos.includes(`fatura:${CARTAO}`);
-
   /** Contas atrasadas ou perto de vencer (só no mês atual). */
   const vencimentos: ItemVencimento[] = ehMesAtual
     ? [
         ...contasPendentes.map((c) => ({ nome: c.nome, dia: c.dia })),
-        ...(configCartao?.vencimento && totalNubank > 0 && !faturaPaga
-          ? [{ nome: `Fatura ${CARTAO}`, dia: configCartao.vencimento }]
-          : []),
+        ...faturas
+          .filter((f) => f.config && !f.config.arquivado && f.config.vencimento && f.total > 0 && !f.paga)
+          .map((f) => ({ nome: `Fatura ${f.nome}`, dia: f.config!.vencimento! })),
       ]
         .map((i) => ({
           nome: i.nome,
@@ -365,8 +381,7 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
     alterado,
     renda,
     contasPendentes,
-    fatura: totalNubank,
-    faturaPaga,
+    faturas: comCompras.map(({ nome, total, paga }) => ({ nome, total, paga })),
     investimento,
     investimentoGuardado: investGuardado,
   });
@@ -395,8 +410,9 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
     assinaturas: [...todosGastos, ...contas].filter((i) => i.categoria === "Assinaturas"),
     gastosFixos: gastosFixos + totalContas,
     parcelasDoMes: somar(parcelas),
-    limiteCartao: configCartao?.limite ?? null,
-    usadoCartao: totalNubank,
+    cartoes: faturas
+      .filter((f) => f.config?.limite)
+      .map((f) => ({ nome: f.nome, limite: f.config!.limite!, usado: f.total })),
   });
 
   const passos = passosParaGuardar({
@@ -478,6 +494,18 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
       cancelado = true;
     };
   }, [mesSelecionado, recarga]);
+
+  useEffect(() => {
+    let cancelado = false;
+
+    buscarCartoes().then((lista) => {
+      if (!cancelado) setCartoes(lista);
+    });
+
+    return () => {
+      cancelado = true;
+    };
+  }, [recarga]);
 
   useEffect(() => {
     let cancelado = false;
@@ -758,7 +786,8 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
         return;
       }
 
-      if (e.ctrlKey || e.metaKey || e.altKey || digitando(e.target) || document.querySelector(".modal-fundo")) return;
+      // defaultPrevented: a tecla já foi usada (ex.: setas no seletor de cartões não trocam o mês)
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || digitando(e.target) || document.querySelector(".modal-fundo")) return;
 
       const tecla = e.key.toLowerCase();
 
@@ -837,11 +866,19 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
     }, 80);
   };
 
+  /** Guarda o último cartão usado: ele vem escolhido no próximo lançamento. */
+  const lembrarCartao = (nome: string) => {
+    setUltimoCartao(nome);
+    gravarArmazenado("fluxopay-ultimo-cartao", nome);
+  };
+
   // Gastos avulsos e do cartão
   const adicionarGasto =
     (cartao: string | null) =>
-    (nome: string, valor: number, categoria: string | null, dia: number | null, pessoa: string | null) =>
+    (nome: string, valor: number, categoria: string | null, dia: number | null, pessoa: string | null) => {
+      if (cartao !== null) lembrarCartao(cartao);
       setGastos((prev) => [...prev, { id: crypto.randomUUID(), nome, valor, cartao, categoria, dia, pessoa }]);
+    };
 
   const adicionarParcelado =
     (cartao: string | null) =>
@@ -864,13 +901,16 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
         pessoa,
       });
 
-      if (!falha) await Promise.all([carregarParcelas(mesSelecionado), carregarHistorico()]);
+      if (!falha) {
+        if (cartao !== null) lembrarCartao(cartao);
+        await Promise.all([carregarParcelas(mesSelecionado), carregarHistorico()]);
+      }
       return falha;
     };
 
   /** Lançamento rápido (botão "+"): à vista entra como alteração do mês; parcelada grava na hora. */
   const lancarRapido = async (d: NovoGastoDados) => {
-    const cartao = d.destino === "cartao" ? CARTAO : null;
+    const cartao = d.cartao;
 
     if (d.parcelas) {
       const falha = await adicionarParcelado(cartao)(
@@ -894,7 +934,8 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
    * Lança as compras de uma fatura importada. As à vista entram no mês como alterações
    * (falta Salvar); as parceladas são gravadas na hora, como qualquer compra parcelada.
    */
-  const importarFatura = async (itens: ItemImportado[], pessoa: string | null) => {
+  const importarFatura = async (cartao: string, itens: ItemImportado[], pessoa: string | null) => {
+    lembrarCartao(cartao);
     const parceladas = itens.filter((i) => i.parcela);
     const aVista = itens.filter((i) => !i.parcela);
     let falhas = 0;
@@ -907,7 +948,7 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
         totalParcelas: p.parcela!.total,
         parcelaAtual: p.parcela!.atual,
         mes: mesSelecionado,
-        cartao: CARTAO,
+        cartao,
         categoria: p.categoria,
         pessoa,
       });
@@ -927,7 +968,7 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
           id: crypto.randomUUID(),
           nome: i.nome,
           valor: i.valor,
-          cartao: CARTAO,
+          cartao,
           categoria: i.categoria,
           dia: i.dia,
           pessoa,
@@ -1154,6 +1195,84 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
     await recarregarMetas();
   };
 
+  const recarregarCartoes = async () => {
+    const lista = await buscarCartoes();
+    setCartoes(lista);
+    return lista;
+  };
+
+  const MSG_SALVE_ANTES = "Salve as alterações do mês antes de renomear ou excluir um cartão.";
+
+  /** Cadastra ou edita (o da janela aberta). Devolve a mensagem de erro, ou null. */
+  const salvarCartao = async (d: DadosFormCartao) => {
+    const atual = formCartao?.cartao ?? null;
+    const campos = { cor: d.cor, limite: d.limite, fechamento: d.fechamento, vencimento: d.vencimento };
+
+    if (!atual) {
+      const falha = await chamar("/api/cartoes", "POST", { nome: d.nome, ...campos });
+      if (falha) return falha;
+      await recarregarCartoes();
+      setCartaoAba(d.nome);
+      mostrarAviso("ok", `Cartão ${d.nome} cadastrado.`, 3000);
+      return null;
+    }
+
+    const renomeou = d.nome !== atual.nome;
+    // renomear regrava as compras do mês no servidor: alterações não salvas seriam perdidas
+    if (renomeou && alterado) return MSG_SALVE_ANTES;
+
+    const falha = await chamar("/api/cartoes", "PATCH", {
+      nome: atual.nome,
+      ...(renomeou ? { novoNome: d.nome } : {}),
+      ...campos,
+    });
+    if (falha) return falha;
+
+    await recarregarCartoes();
+    if (renomeou) {
+      setRecarga((n) => n + 1); // o mês volta com o nome e a versão novos
+      if (cartaoAba === atual.nome) setCartaoAba(d.nome);
+      if (ultimoCartao === atual.nome) lembrarCartao(d.nome);
+    }
+    mostrarAviso("ok", `Cartão ${d.nome} salvo.`, 3000);
+    return null;
+  };
+
+  const arquivarCartao = async (c: CartaoSalvo, arquivar: boolean) => {
+    const falha = await chamar("/api/cartoes", "PATCH", { nome: c.nome, arquivado: arquivar });
+    if (falha) return mostrarAviso("error", falha);
+
+    await recarregarCartoes();
+    mostrarAviso(
+      "ok",
+      arquivar ? `${c.nome} arquivado: some das novas compras e dos lembretes.` : `${c.nome} reativado.`,
+      3500
+    );
+  };
+
+  const excluirCartao = async (c: CartaoSalvo) => {
+    if (alterado) return mostrarAviso("error", MSG_SALVE_ANTES);
+
+    const ok = await confirmar({
+      titulo: `Excluir o cartão ${c.nome}?`,
+      texto:
+        "Se ele tiver compras ou faturas no histórico, ele será arquivado em vez de excluído: some das novas compras e dos lembretes, e o histórico continua.",
+      botao: "Excluir",
+      perigo: true,
+    });
+    if (!ok) return;
+
+    const falha = await chamar("/api/cartoes", "DELETE", { nome: c.nome });
+    if (falha) return mostrarAviso("error", falha);
+
+    const lista = await recarregarCartoes();
+    mostrarAviso(
+      "ok",
+      lista.some((x) => x.nome === c.nome) ? `${c.nome} tem histórico, então foi arquivado.` : `Cartão ${c.nome} excluído.`,
+      4000
+    );
+  };
+
   const salvarPrefs = async (novas: Preferencias) => {
     const falha = await chamar("/api/preferencias", "PUT", novas);
     if (!falha) setPrefs(await buscarPreferencias());
@@ -1340,7 +1459,13 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
           {aba === "ano" && <PainelAno historico={historico} anoAtual={anoAtual} />}
 
           {aba === "simular" && (
-            <Simulador mesAtual={mesAtual} cartao={CARTAO} registrar={registrarSimulada} onCadastrarRenda={irParaRenda} />
+            <Simulador
+              mesAtual={mesAtual}
+              cartoes={ativos}
+              cartaoInicial={cartaoInicial}
+              registrar={registrarSimulada}
+              onCadastrarRenda={irParaRenda}
+            />
           )}
 
           {aba === "dicas" && (
@@ -1349,7 +1474,23 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
 
           {aba === "prefs" &&
             (prefsCarregadas ? (
-              <PainelPreferencias prefs={prefs} onSalvar={salvarPrefs} />
+              <PainelPreferencias
+                prefs={prefs}
+                onSalvar={salvarPrefs}
+                secaoCartoes={
+                  cartoes ? (
+                    <GestaoCartoes
+                      cartoes={cartoes}
+                      onNovo={podeAdicionarCartao ? () => setFormCartao({ cartao: null }) : undefined}
+                      onEditar={(c) => setFormCartao({ cartao: c })}
+                      onArquivar={arquivarCartao}
+                      onExcluir={excluirCartao}
+                    />
+                  ) : (
+                    <div className="card esqueleto esqueleto--bloco" aria-label="Carregando cartões" />
+                  )
+                }
+              />
             ) : (
               <div className="card esqueleto esqueleto--bloco" aria-label="Carregando preferências" />
             ))}
@@ -1493,20 +1634,23 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
                   />
                 )}
 
-                {totalNubank > 0 && (
+                {maiorFatura && (
                   <Kpi
-                    rotulo={`Cartão ${CARTAO}`}
-                    valor={totalNubank}
+                    rotulo={comCompras.length === 1 ? `Cartão ${maiorFatura.nome}` : "Cartões"}
+                    valor={totalCartoes}
                     cor="purple"
-                    icone={
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src="/nubank-card.png" alt="" width={30} height={19} className="kpi-img" />
+                    icone={<MiniCartao tamanho="icone" cor={maiorFatura.config?.cor ?? null} />}
+                    progresso={
+                      comCompras.length === 1 && maiorFatura.config?.limite
+                        ? (maiorFatura.total / maiorFatura.config.limite) * 100
+                        : undefined
                     }
-                    progresso={configCartao?.limite ? (totalNubank / configCartao.limite) * 100 : undefined}
                     sub={
-                      configCartao?.limite
-                        ? `${((totalNubank / configCartao.limite) * 100).toFixed(0)}% do limite de ${fmt(configCartao.limite)}`
-                        : `${gastosNubank.length} ${gastosNubank.length === 1 ? "compra" : "compras"} neste mês`
+                      comCompras.length > 1
+                        ? `${comCompras.length} faturas · maior: ${maiorFatura.nome} (${fmt(maiorFatura.total)})`
+                        : maiorFatura.config?.limite
+                        ? `${((maiorFatura.total / maiorFatura.config.limite) * 100).toFixed(0)}% do limite de ${fmt(maiorFatura.config.limite)}`
+                        : `${maiorFatura.compras.length} ${maiorFatura.compras.length === 1 ? "compra" : "compras"} neste mês`
                     }
                   />
                 )}
@@ -1629,7 +1773,12 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
                   <Lancamentos
                     abas={[
                       { id: "contas", rotulo: "Contas fixas", quantidade: contas.length, total: totalContas },
-                      { id: "cartao", rotulo: `Cartão ${CARTAO}`, quantidade: gastosNubank.length, total: totalNubank },
+                      {
+                        id: "cartao",
+                        rotulo: "Cartões",
+                        quantidade: faturas.reduce((n, f) => n + f.compras.length, 0),
+                        total: totalCartoes,
+                      },
                       { id: "outros", rotulo: "Outros gastos", quantidade: gastosAvulsos.length, total: somar(gastosAvulsos) },
                     ]}
                     filtro={filtro}
@@ -1653,48 +1802,86 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
                       ),
                       cartao: (
                         <div className={travado ? "somente-leitura" : undefined}>
-                          <ListaGastos
-                            embutido
-                            titulo={`Cartão ${CARTAO}`}
-                            descricao="Compras à vista e parceladas deste mês."
-                            placeholder="Compra no cartão"
-                            vazio="Nenhuma compra no cartão neste mês."
-                            parcelavel
-                            pessoas={prefs.pessoas}
-                            aprenderDe={todosGastos}
-                            mes={mesSelecionado}
-                            filtro={filtro}
-                            gastos={gastosNubank}
-                            extra={
-                              <>
-                                <CartaoInfo
-                                  nome={CARTAO}
-                                  mes={mesSelecionado}
-                                  config={configCartao}
-                                  compras={gastosNubank}
-                                  ehMesAtual={ehMesAtual}
-                                  paga={faturaPaga}
-                                  categoriaFiltrada={filtro.categoria}
-                                  onPagar={(pago) => pagar(`fatura:${CARTAO}`, pago)}
-                                  onFiltrarCategoria={(c) =>
-                                    setFiltro((f) => ({ ...f, categoria: f.categoria === c ? "" : c }))
-                                  }
-                                  onConfigurar={() => irParaAba("prefs")}
-                                />
+                          {cartoes === null ? (
+                            <div className="esqueleto esqueleto--bloco" aria-label="Carregando cartões" />
+                          ) : (
+                            <>
+                              <SeletorCartoes
+                                itens={faturas.map((f) => ({
+                                  nome: f.nome,
+                                  cor: f.config?.cor ?? null,
+                                  total: f.total,
+                                  arquivado: !!f.config?.arquivado,
+                                  paga: f.paga,
+                                }))}
+                                selecionado={faturaAba?.nome ?? null}
+                                onSelecionar={setCartaoAba}
+                                onAdicionar={podeAdicionarCartao ? () => setFormCartao({ cartao: null }) : undefined}
+                              />
 
-                                <ImportarFatura
-                                  mes={mesSelecionado}
-                                  existentes={gastosNubank}
+                              {faturaAba ? (
+                                <ListaGastos
+                                  key={faturaAba.nome}
+                                  embutido
+                                  titulo={`Cartão ${faturaAba.nome}`}
+                                  descricao="Compras à vista e parceladas deste mês."
+                                  placeholder="Compra no cartão"
+                                  vazio="Nenhuma compra neste cartão neste mês."
+                                  parcelavel
                                   pessoas={prefs.pessoas}
-                                  onImportar={importarFatura}
+                                  aprenderDe={todosGastos}
+                                  mes={mesSelecionado}
+                                  filtro={filtro}
+                                  gastos={faturaAba.compras}
+                                  extra={(() => {
+                                    const f = faturaAba;
+                                    const salvo = (cartoes ?? []).find((c) => c.nome === f.nome);
+                                    const podeLancar = !!f.config && !f.config.arquivado;
+                                    return (
+                                      <>
+                                        <CartaoInfo
+                                          nome={f.nome}
+                                          mes={mesSelecionado}
+                                          config={f.config}
+                                          compras={f.compras}
+                                          ehMesAtual={ehMesAtual}
+                                          paga={f.paga}
+                                          categoriaFiltrada={filtro.categoria}
+                                          onPagar={(pago) => pagar(`fatura:${f.nome}`, pago)}
+                                          onFiltrarCategoria={(c) =>
+                                            setFiltro((x) => ({ ...x, categoria: x.categoria === c ? "" : c }))
+                                          }
+                                          onConfigurar={salvo ? () => setFormCartao({ cartao: salvo }) : undefined}
+                                        />
+
+                                        {podeLancar && (
+                                          <ImportarFatura
+                                            cartao={f.nome}
+                                            mes={mesSelecionado}
+                                            existentes={f.compras}
+                                            pessoas={prefs.pessoas}
+                                            onImportar={(itens, pessoa) => importarFatura(f.nome, itens, pessoa)}
+                                          />
+                                        )}
+                                      </>
+                                    );
+                                  })()}
+                                  onAdicionar={
+                                    faturaAba.config && !faturaAba.config.arquivado ? adicionarGasto(faturaAba.nome) : undefined
+                                  }
+                                  onAdicionarParcelado={
+                                    faturaAba.config && !faturaAba.config.arquivado
+                                      ? adicionarParcelado(faturaAba.nome)
+                                      : undefined
+                                  }
+                                  onEditar={editarItem}
+                                  onRemover={removerItem}
                                 />
-                              </>
-                            }
-                            onAdicionar={adicionarGasto(CARTAO)}
-                            onAdicionarParcelado={adicionarParcelado(CARTAO)}
-                            onEditar={editarItem}
-                            onRemover={removerItem}
-                          />
+                              ) : (
+                                cartoes.length > 0 && <Vazio texto="Nenhum cartão ativo." />
+                              )}
+                            </>
+                          )}
                         </div>
                       ),
                       outros: (
@@ -1871,12 +2058,12 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
           investimento={investimento}
           investimentoGuardado={investGuardado}
           quantidadeContas={contas.length}
-          cartao={{ nome: CARTAO, total: totalNubank }}
+          faturas={comCompras.map(({ nome, total, paga }) => ({ nome, total, paga }))}
           atual={{ renda: somar(rendas), gastosFixos, gastosVariaveis, percentualInvestimento, rendas }}
           podeGuardar={!alterado && mesesComDados.has(mesSelecionado)}
           onSalvar={salvar}
           onPagarContas={pagarContasPendentes}
-          onPagarFatura={() => pagar(`fatura:${CARTAO}`, true)}
+          onPagarFatura={(nome) => pagar(`fatura:${nome}`, true)}
           onGuardar={guardarInvestimento}
           onConcluir={concluirMes}
           onFechar={() => setFechamentoDe(null)}
@@ -1887,11 +2074,22 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
         <NovoGasto
           mes={mesSelecionado}
           ehMesAtual={ehMesAtual}
-          cartao={CARTAO}
+          cartoes={ativos}
+          cartaoInicial={cartaoInicial}
           pessoas={prefs.pessoas}
           aprenderDe={todosGastos}
           onFechar={() => setNovoGasto(false)}
           onAdicionar={lancarRapido}
+        />
+      )}
+
+      {formCartao && (
+        <FormCartao
+          inicial={formCartao.cartao}
+          corSugerida={proximaCor(cartoes ?? [])}
+          nomesExistentes={(cartoes ?? []).map((c) => c.nome)}
+          onSalvar={salvarCartao}
+          onFechar={() => setFormCartao(null)}
         />
       )}
 

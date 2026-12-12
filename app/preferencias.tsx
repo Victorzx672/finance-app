@@ -1,25 +1,21 @@
 "use client";
 
 import { useState } from "react";
-import { CARTOES } from "@/lib/cartoes";
 import { CATEGORIAS } from "@/lib/categorias";
 import { MAX_NOME_PESSOA, MAX_PESSOAS, limparPessoas } from "@/lib/pessoas";
 import type { Preferencias } from "./dados";
 import { numero } from "./ui";
 
-const lerDia = (v: string) => {
-  if (v.trim() === "") return null;
-  const n = Math.floor(Number(v));
-  return n >= 1 && n <= 31 ? n : undefined; // undefined = inválido
-};
-
-/** Alertas por e-mail, orçamento por categoria e dados do cartão. */
+/** Alertas por e-mail, pessoas, orçamento por categoria e os cartões (gravados à parte). */
 export function PainelPreferencias({
   prefs,
   onSalvar,
+  secaoCartoes,
 }: {
   prefs: Preferencias;
   onSalvar: (novas: Preferencias) => Promise<string | null>;
+  /** cadastro dos cartões, que grava na hora pela rota própria */
+  secaoCartoes: React.ReactNode;
 }) {
   const [alertaEmail, setAlertaEmail] = useState(prefs.alertaEmail);
   const [lembreteEmail, setLembreteEmail] = useState(prefs.lembreteEmail);
@@ -28,42 +24,14 @@ export function PainelPreferencias({
     Array.from({ length: MAX_PESSOAS }, (_, i) => prefs.pessoas[i] ?? "")
   );
   const [orcamentos, setOrcamentos] = useState<Record<string, number>>(prefs.orcamentos);
-  const [cartoes, setCartoes] = useState(
-    Object.fromEntries(
-      CARTOES.map((c) => [
-        c,
-        {
-          limite: prefs.cartoes[c]?.limite ?? 0,
-          fechamento: prefs.cartoes[c]?.fechamento ? String(prefs.cartoes[c]?.fechamento) : "",
-          vencimento: prefs.cartoes[c]?.vencimento ? String(prefs.cartoes[c]?.vencimento) : "",
-        },
-      ])
-    )
-  );
   const [mensagem, setMensagem] = useState<{ tipo: "ok" | "error"; texto: string } | null>(null);
 
   const salvar = async () => {
-    const cartoesFinal: Preferencias["cartoes"] = {};
-
-    for (const nome of CARTOES) {
-      const c = cartoes[nome];
-      const fechamento = lerDia(c.fechamento);
-      const vencimento = lerDia(c.vencimento);
-
-      if (fechamento === undefined || vencimento === undefined) {
-        setMensagem({ tipo: "error", texto: `Os dias do ${nome} devem ficar entre 1 e 31.` });
-        return;
-      }
-
-      cartoesFinal[nome] = { limite: c.limite > 0 ? c.limite : null, fechamento, vencimento };
-    }
-
     const falha = await onSalvar({
       alertaEmail,
       lembreteEmail,
       pessoas: limparPessoas(pessoas),
       orcamentos,
-      cartoes: cartoesFinal,
     });
     setMensagem(falha ? { tipo: "error", texto: falha } : { tipo: "ok", texto: "Preferências salvas." });
   };
@@ -84,7 +52,7 @@ export function PainelPreferencias({
 
           <label className="check-row">
             <input type="checkbox" checked={lembreteEmail} onChange={(e) => setLembreteEmail(e.target.checked)} />
-            Lembrar por e-mail das contas e da fatura que vencem hoje ou amanhã
+            Lembrar por e-mail das contas e das faturas que vencem hoje ou amanhã
           </label>
         </div>
       </section>
@@ -145,62 +113,7 @@ export function PainelPreferencias({
         </div>
       </section>
 
-      {CARTOES.map((nome) => (
-        <section key={nome} className="card">
-          <div className="panel-head">
-            <h2 className="panel-title">Cartão {nome}</h2>
-            <p className="panel-sub">Usado para mostrar o limite usado e o vencimento da fatura.</p>
-          </div>
-
-          <div className="panel-body prefs-grid">
-            <label className="field">
-              <span className="field-label">Limite do cartão</span>
-              <div className="input-wrap">
-                <span className="input-affix">R$</span>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  inputMode="decimal"
-                  placeholder="0,00"
-                  value={cartoes[nome].limite || ""}
-                  onChange={(e) => setCartoes((c) => ({ ...c, [nome]: { ...c[nome], limite: numero(e.target.value) } }))}
-                />
-              </div>
-            </label>
-
-            <label className="field">
-              <span className="field-label">Dia de fechamento</span>
-              <div className="input-wrap">
-                <input
-                  type="number"
-                  min={1}
-                  max={31}
-                  inputMode="numeric"
-                  placeholder="Ex.: 25"
-                  value={cartoes[nome].fechamento}
-                  onChange={(e) => setCartoes((c) => ({ ...c, [nome]: { ...c[nome], fechamento: e.target.value } }))}
-                />
-              </div>
-            </label>
-
-            <label className="field">
-              <span className="field-label">Dia de vencimento</span>
-              <div className="input-wrap">
-                <input
-                  type="number"
-                  min={1}
-                  max={31}
-                  inputMode="numeric"
-                  placeholder="Ex.: 5"
-                  value={cartoes[nome].vencimento}
-                  onChange={(e) => setCartoes((c) => ({ ...c, [nome]: { ...c[nome], vencimento: e.target.value } }))}
-                />
-              </div>
-            </label>
-          </div>
-        </section>
-      ))}
+      {secaoCartoes}
 
       <div className="prefs-salvar">
         <button className="btn btn-primary" onClick={salvar}>

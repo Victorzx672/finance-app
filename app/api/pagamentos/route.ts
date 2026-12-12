@@ -1,12 +1,13 @@
 import { getUserIdFromSession } from "@/lib/auth";
-import { erro, lerJson, naoAutorizado } from "@/lib/api";
-import { cartaoValido } from "@/lib/cartoes";
+import { erro, idValido, lerJson, naoAutorizado } from "@/lib/api";
+import { nomeNoMapa } from "@/lib/cartoes";
 import { MES_REGEX } from "@/lib/parcelas";
 import { prisma } from "@/lib/prisma";
 import { contaAtiva } from "@/lib/resumo-mes";
+import { cartoesDoUsuario } from "@/lib/servidor-cartoes";
 import { recusarSeAtingeConcluidos } from "@/lib/servidor-mes";
 
-/** Marca ou desmarca "pago" para uma conta fixa ou para a fatura do cartão em um mês. */
+/** Marca ou desmarca "pago" para uma conta fixa ou para a fatura de um cartão em um mês. */
 export async function PUT(req: Request) {
   const userId = await getUserIdFromSession();
   if (!userId) return naoAutorizado();
@@ -23,10 +24,14 @@ export async function PUT(req: Request) {
   const [tipo, alvo] = chave.split(":");
 
   if (tipo === "conta") {
-    const conta = await prisma.contaFixa.findFirst({ where: { id: Number(alvo), userId } });
+    const id = idValido(alvo);
+    if (id === null) return erro("chave inválida");
+
+    const conta = await prisma.contaFixa.findFirst({ where: { id, userId } });
     if (!conta || !contaAtiva(conta, mes)) return erro("Conta não encontrada neste mês.", 404);
   } else if (tipo === "fatura") {
-    if (!cartaoValido(alvo)) return erro("Cartão inválido.");
+    // Nome de cartão não tem ":", então o split acima pega o nome inteiro. Arquivado também vale.
+    if (!nomeNoMapa(await cartoesDoUsuario(userId), alvo)) return erro("Cartão não encontrado. Recarregue a página.");
   } else {
     return erro("chave inválida");
   }

@@ -1,5 +1,5 @@
 import { agruparPorCategoria, somar } from "@/lib/calculos";
-import type { ConfigCartao } from "@/lib/cartoes";
+import type { CartaoSalvo } from "@/lib/cartoes";
 import type { SaldoMes } from "@/lib/evolucao-guardado";
 import type { MetaDinheiro } from "@/lib/metas";
 import type { FonteRenda } from "./fontes-renda";
@@ -183,7 +183,6 @@ export interface Preferencias {
   /** quem divide as contas e os gastos; vazio = sem "quem gastou" */
   pessoas: string[];
   orcamentos: Record<string, number>;
-  cartoes: Record<string, ConfigCartao>;
 }
 
 export const PREFERENCIAS_PADRAO: Preferencias = {
@@ -191,7 +190,6 @@ export const PREFERENCIAS_PADRAO: Preferencias = {
   lembreteEmail: true,
   pessoas: [],
   orcamentos: {},
-  cartoes: {},
 };
 
 export async function buscarPreferencias(): Promise<Preferencias> {
@@ -199,9 +197,29 @@ export async function buscarPreferencias(): Promise<Preferencias> {
     const res = await fetch("/api/preferencias");
     if (!res.ok) return PREFERENCIAS_PADRAO;
 
-    return { ...PREFERENCIAS_PADRAO, ...(await res.json()) };
+    // só os campos conhecidos: os cartões vêm de buscarCartoes e nunca voltam pelo PUT
+    const d = await res.json();
+    return {
+      alertaEmail: d.alertaEmail ?? PREFERENCIAS_PADRAO.alertaEmail,
+      lembreteEmail: d.lembreteEmail ?? PREFERENCIAS_PADRAO.lembreteEmail,
+      pessoas: d.pessoas ?? [],
+      orcamentos: d.orcamentos ?? {},
+    };
   } catch {
     return PREFERENCIAS_PADRAO;
+  }
+}
+
+/** Cartões do usuário (ativos e arquivados), em ordem alfabética. [] se falhar. */
+export async function buscarCartoes(): Promise<CartaoSalvo[]> {
+  try {
+    const res = await fetch("/api/cartoes", { cache: "no-store" });
+    if (!res.ok) return [];
+
+    const data = await res.json();
+    return Array.isArray(data.cartoes) ? data.cartoes : [];
+  } catch {
+    return [];
   }
 }
 

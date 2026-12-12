@@ -16,11 +16,14 @@ export interface ItemImportado extends Omit<LinhaFatura, "categoria"> {
  * encontradas, deixa conferir e ajustar a categoria, e lança as que estiverem marcadas.
  */
 export function ImportarFatura({
+  cartao,
   mes,
   existentes,
   pessoas,
   onImportar,
 }: {
+  /** cartão que recebe as compras */
+  cartao: string;
   mes: string;
   /** compras que já estão no cartão neste mês (para marcar as repetidas) */
   existentes: { nome: string; valor: number; categoria?: string | null }[];
@@ -108,14 +111,16 @@ export function ImportarFatura({
 
       {aberto && (
         <Modal
-          titulo="Importar fatura do cartão"
+          titulo={`Importar fatura do ${cartao}`}
           descricao={
             <>
-              Use o arquivo CSV da fatura (no app do Nubank: fatura → exportar). As compras entram em{" "}
+              Use o CSV da fatura exportado pelo app do banco. O FluxoPay lê o formato do Nubank (fatura →
+              exportar); arquivos de outros bancos podem não ser reconhecidos. As compras entram no cartão{" "}
+              <strong>{cartao}</strong>, em{" "}
               <strong>
                 {mes.slice(5, 7)}/{mes.slice(0, 4)}
-              </strong>{" "}
-              como alterações do mês: depois é só conferir e clicar em Salvar.
+              </strong>
+              , como alterações do mês: depois é só conferir e clicar em Salvar.
             </>
           }
           onFechar={fechar}

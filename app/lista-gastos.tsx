@@ -116,7 +116,8 @@ export function ListaGastos({
   icone?: string;
   /** Mostra a opção "Compra parcelada" no formulário. */
   parcelavel?: boolean;
-  onAdicionar: (nome: string, valor: number, categoria: string | null, dia: number | null, pessoa: string | null) => void;
+  /** ausente = sem formulário de compra (ex.: cartão arquivado, só histórico) */
+  onAdicionar?: (nome: string, valor: number, categoria: string | null, dia: number | null, pessoa: string | null) => void;
   onAdicionarParcelado?: (
     nome: string,
     valorParcela: number,
@@ -201,16 +202,18 @@ export function ListaGastos({
 
       {extra}
 
-      <FormularioCompra
-        titulo={titulo}
-        placeholder={placeholder}
-        mes={mes}
-        pessoas={pessoas}
-        parcelavel={parcelavel}
-        aprenderDe={aprenderDe ?? gastos}
-        onAdicionar={onAdicionar}
-        onAdicionarParcelado={onAdicionarParcelado}
-      />
+      {onAdicionar && (
+        <FormularioCompra
+          titulo={titulo}
+          placeholder={placeholder}
+          mes={mes}
+          pessoas={pessoas}
+          parcelavel={parcelavel}
+          aprenderDe={aprenderDe ?? gastos}
+          onAdicionar={onAdicionar}
+          onAdicionarParcelado={onAdicionarParcelado}
+        />
+      )}
 
       {parcelavel && temParcelas && (
         <div className="segmentos segmentos--mini lista-tipos" role="radiogroup" aria-label="Mostrar compras">

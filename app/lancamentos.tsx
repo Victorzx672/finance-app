@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { FILTRO_VAZIO, type FiltroGastos } from "@/lib/filtro";
 import { Dinheiro } from "./animacao";
-import { IconeBusca, IconeCalendario, IconeCarteira } from "./icones";
+import { IconeBusca, IconeCalendario, IconeCartao, IconeCarteira } from "./icones";
 import { SelectCategoria } from "./lista-gastos";
 
 export type AbaLancamento = "contas" | "cartao" | "outros";
@@ -17,8 +17,7 @@ export interface ResumoAba {
 
 const ICONE_ABA: Record<AbaLancamento, React.ReactNode> = {
   contas: <IconeCalendario size={17} />,
-  // eslint-disable-next-line @next/next/no-img-element
-  cartao: <img src="/nubank-card.png" alt="" width={26} height={17} className="lancamento-cartao" />,
+  cartao: <IconeCartao size={18} />,
   outros: <IconeCarteira size={17} />,
 };
 
@@ -46,7 +45,7 @@ export function Lancamentos({
     <section className="card lancamentos">
       <div className="panel-head lancamentos-cabeca">
         <h2 className="panel-title">Lançamentos do mês</h2>
-        <p className="panel-sub">Contas fixas, compras no cartão e gastos avulsos.</p>
+        <p className="panel-sub">Contas fixas, compras nos cartões e gastos avulsos.</p>
       </div>
 
       <div className="lancamentos-abas" role="tablist" aria-label="Lançamentos do mês">
