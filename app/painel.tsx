@@ -1579,94 +1579,96 @@ export default function Painel({ nomeUsuario, onSair }: { nomeUsuario?: string |
                 </section>
               )}
 
-              <div className="cards-grid">
-                <Kpi
-                  rotulo="Quanto sobra"
-                  valor={saldo}
-                  cor={saldo >= 0 ? "green" : "red"}
-                  icone={<IconeCarteira size={19} />}
-                  sub={saldo >= 0 ? "Renda menos todos os gastos" : "Você gastou mais do que ganhou"}
-                />
-
-                <Kpi
-                  rotulo="Para investir"
-                  valor={investimento}
-                  cor="blue"
-                  icone={<IconeTendencia size={19} />}
-                  sub={`${percentualInvestimento}% do que sobra`}
-                  acao={
-                    investimento > 0 || investGuardado > 0 ? (
-                      <AcaoGuardar
-                        investimento={investimento}
-                        jaGuardado={investGuardado}
-                        podeGuardar={carregado && !alterado && !travado && mesesComDados.has(mesSelecionado)}
-                        travado={travado}
-                        onGuardar={guardarInvestimento}
-                      />
-                    ) : undefined
-                  }
-                />
-
-                <Kpi
-                  rotulo="Livre para gastar"
-                  valor={livre}
-                  cor="amber"
-                  icone={<IconeRelogio size={19} />}
-                  sub={
-                    livrePorDia > 0
-                      ? `Cerca de ${fmt(livrePorDia)} por dia até o fim do mês`
-                      : "Depois de separar o investimento"
-                  }
-                />
-
-                {contas.length > 0 && (
+              <div className="cards-grid-caixa">
+                <div className="cards-grid">
                   <Kpi
-                    rotulo="Contas a pagar"
-                    valor={totalAPagar}
-                    cor={vencimentos.length > 0 ? "red" : "teal"}
-                    icone={<IconeCalendario size={19} />}
-                    progresso={((contas.length - contasPendentes.length) / contas.length) * 100}
+                    rotulo="Quanto sobra"
+                    valor={saldo}
+                    cor={saldo >= 0 ? "green" : "red"}
+                    icone={<IconeCarteira size={19} />}
+                    sub={saldo >= 0 ? "Renda menos todos os gastos" : "Você gastou mais do que ganhou"}
+                  />
+  
+                  <Kpi
+                    rotulo="Para investir"
+                    valor={investimento}
+                    cor="blue"
+                    icone={<IconeTendencia size={19} />}
+                    sub={`${percentualInvestimento}% do que sobra`}
+                    acao={
+                      investimento > 0 || investGuardado > 0 ? (
+                        <AcaoGuardar
+                          investimento={investimento}
+                          jaGuardado={investGuardado}
+                          podeGuardar={carregado && !alterado && !travado && mesesComDados.has(mesSelecionado)}
+                          travado={travado}
+                          onGuardar={guardarInvestimento}
+                        />
+                      ) : undefined
+                    }
+                  />
+  
+                  <Kpi
+                    rotulo="Livre para gastar"
+                    valor={livre}
+                    cor="amber"
+                    icone={<IconeRelogio size={19} />}
                     sub={
-                      contasPendentes.length === 0
-                        ? "Tudo pago neste mês"
-                        : `${contas.length - contasPendentes.length} de ${contas.length} contas fixas pagas`
+                      livrePorDia > 0
+                        ? `Cerca de ${fmt(livrePorDia)} por dia até o fim do mês`
+                        : "Depois de separar o investimento"
                     }
                   />
-                )}
-
-                {maiorFatura && (
-                  <Kpi
-                    rotulo={comCompras.length === 1 ? `Cartão ${maiorFatura.nome}` : "Cartões"}
-                    valor={totalCartoes}
-                    cor="purple"
-                    icone={<MiniCartao tamanho="icone" cor={maiorFatura.config?.cor ?? null} />}
-                    progresso={
-                      comCompras.length === 1 && maiorFatura.config?.limite
-                        ? (maiorFatura.total / maiorFatura.config.limite) * 100
-                        : undefined
-                    }
-                    sub={
-                      comCompras.length > 1
-                        ? `${comCompras.length} faturas · maior: ${maiorFatura.nome} (${fmt(maiorFatura.total)})`
-                        : maiorFatura.config?.limite
-                        ? `${((maiorFatura.total / maiorFatura.config.limite) * 100).toFixed(0)}% do limite de ${fmt(maiorFatura.config.limite)}`
-                        : `${maiorFatura.compras.length} ${maiorFatura.compras.length === 1 ? "compra" : "compras"} neste mês`
-                    }
-                  />
-                )}
-
-                {principal && (
-                  <Kpi
-                    rotulo={`Meta: ${principal.nome}`}
-                    valor={principal.alvo}
-                    cor="teal"
-                    icone={<IconeAlvo size={19} />}
-                    progresso={progressoMeta(principal)}
-                    sub={`${fmt(principal.guardado)} guardados (${progressoMeta(principal).toFixed(0)}%)${
-                      mesesParaMeta > 0 ? ` · cerca de ${mesesParaMeta} ${mesesParaMeta === 1 ? "mês" : "meses"}` : ""
-                    }`}
-                  />
-                )}
+  
+                  {contas.length > 0 && (
+                    <Kpi
+                      rotulo="Contas a pagar"
+                      valor={totalAPagar}
+                      cor={vencimentos.length > 0 ? "red" : "teal"}
+                      icone={<IconeCalendario size={19} />}
+                      progresso={((contas.length - contasPendentes.length) / contas.length) * 100}
+                      sub={
+                        contasPendentes.length === 0
+                          ? "Tudo pago neste mês"
+                          : `${contas.length - contasPendentes.length} de ${contas.length} contas fixas pagas`
+                      }
+                    />
+                  )}
+  
+                  {maiorFatura && (
+                    <Kpi
+                      rotulo={comCompras.length === 1 ? `Cartão ${maiorFatura.nome}` : "Cartões"}
+                      valor={totalCartoes}
+                      cor="purple"
+                      icone={<MiniCartao tamanho="icone" cor={maiorFatura.config?.cor ?? null} />}
+                      progresso={
+                        comCompras.length === 1 && maiorFatura.config?.limite
+                          ? (maiorFatura.total / maiorFatura.config.limite) * 100
+                          : undefined
+                      }
+                      sub={
+                        comCompras.length > 1
+                          ? `${comCompras.length} faturas · maior: ${maiorFatura.nome} (${fmt(maiorFatura.total)})`
+                          : maiorFatura.config?.limite
+                          ? `${((maiorFatura.total / maiorFatura.config.limite) * 100).toFixed(0)}% do limite de ${fmt(maiorFatura.config.limite)}`
+                          : `${maiorFatura.compras.length} ${maiorFatura.compras.length === 1 ? "compra" : "compras"} neste mês`
+                      }
+                    />
+                  )}
+  
+                  {principal && (
+                    <Kpi
+                      rotulo={`Meta: ${principal.nome}`}
+                      valor={principal.alvo}
+                      cor="teal"
+                      icone={<IconeAlvo size={19} />}
+                      progresso={progressoMeta(principal)}
+                      sub={`${fmt(principal.guardado)} guardados (${progressoMeta(principal).toFixed(0)}%)${
+                        mesesParaMeta > 0 ? ` · cerca de ${mesesParaMeta} ${mesesParaMeta === 1 ? "mês" : "meses"}` : ""
+                      }`}
+                    />
+                  )}
+                </div>
               </div>
 
               <div className="mes-layout">

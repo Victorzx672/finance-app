@@ -122,7 +122,7 @@ export function listarCartoes(mapa: MapaCartoes): CartaoSalvo[] {
     .map(([nome, dados]) => ({ nome, ...dados }))
     .sort(
       (a, b) =>
-        a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" }) || a.nome.localeCompare(b.nome, "pt-BR")
+        a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base", numeric: true }) || a.nome.localeCompare(b.nome, "pt-BR")
     );
 }
 

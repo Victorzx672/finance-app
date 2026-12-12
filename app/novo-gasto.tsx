@@ -126,7 +126,7 @@ export function NovoGasto({
             rotuloSemCartao="Pix, débito ou dinheiro"
           />
         ) : (
-          <p className="field-hint">Sem cartão cadastrado. Cadastre em Este mês → Cartões.</p>
+          <p className="field-hint">Nenhum cartão cadastrado: o gasto entra em Outros gastos. Para cadastrar um cartão, vá em Preferências (Ajustes, no celular).</p>
         )}
 
         <div className="input-wrap">

@@ -128,5 +128,5 @@ export function faturasDoMes<T extends { cartao?: string | null; valor: number }
         paga: pagos.includes(`fatura:${nome}`),
       };
     })
-    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" }) || a.nome.localeCompare(b.nome, "pt-BR"));
+    .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base", numeric: true }) || a.nome.localeCompare(b.nome, "pt-BR"));
 }
